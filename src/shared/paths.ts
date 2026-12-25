@@ -46,16 +46,10 @@ export function covers(allowed: string[], path: string, more: string[] = []): bo
   return lists.includes(file) || (lists.some((folder) => within(folder, file)) && !isProtected(path, more));
 }
 
-/** Files that steer AI tools, package lists and lock files. The only place where they are listed; `*` stands for any letters. */
-const PROTECTED = [
-  // steer AI tools
-  'AGENTS.md',
-  'AGENTS.override.md',
-  'CLAUDE.md',
-  'CLAUDE.local.md',
-  'GEMINI.md',
-  'opencode.json',
-  'opencode.jsonc',
+/** Files that steer AI tools. */
+const STEERING = ['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', 'opencode.json', 'opencode.jsonc'];
+/** Package lists and lock files. The only place where they are listed; `*` stands for any letters. */
+const PACKAGES = [
   // JavaScript
   'package.json',
   'package-lock.json',
@@ -107,7 +101,16 @@ const PROTECTED = [
 ];
 
 const pattern = (name: string): string => name.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*');
-const PROTECTED_FILE = new RegExp(`(^|/)(${PROTECTED.map((name) => pattern(name.toLowerCase())).join('|')})$`);
+const oneOf = (names: string[]): RegExp => new RegExp(`(^|/)(${names.map((name) => pattern(name.toLowerCase())).join('|')})$`);
+const STEERING_FILE = oneOf(STEERING),
+  PACKAGE_FILE = oneOf(PACKAGES);
+
+/** Does the file say which packages the project uses? What lies in an installed package does not count. */
+export function isPackageList(path: string): boolean {
+  if (badPath(path)) return false;
+  const file = fold(path);
+  return PACKAGE_FILE.test(file) && !/(^|\/)node_modules\//.test(file);
+}
 
 /** Does one of the owner's names mean this path? A name without a slash counts at any depth, also for a folder. A name with one counts from the project folder. */
 export function named(path: string, names: string[]): boolean {
@@ -121,7 +124,7 @@ export function named(path: string, names: string[]): boolean {
 /** Protected files are changed only by a card that names them in full. more: names that the owner added. */
 export function isProtected(path: string, more: string[] = []): boolean {
   const file = fold(path);
-  return /(^|\/)\./.test(file) || PROTECTED_FILE.test(file) || named(path, more);
+  return /(^|\/)\./.test(file) || STEERING_FILE.test(file) || PACKAGE_FILE.test(file) || named(path, more);
 }
 
 /** Names that Windows cannot store: device names, some characters, and a dot or a space at the end. They are refused everywhere, because the crew may sit on two PCs. */

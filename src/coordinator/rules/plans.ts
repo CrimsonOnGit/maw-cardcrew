@@ -270,12 +270,13 @@ export function answerPlan(db: Db, text: string, now: number): Result {
   return { ok: true };
 }
 
-/** New commands of a plan count only after a yes of their own. */
+/** New commands of a plan count only after a yes of their own, and a new check only from the first card that passes it. */
 export function acceptCommands(db: Db, id: number, yes: boolean): Result {
   const plan = db.one<PlanRow>("select * from plans where id = ? and state = 'approved' and commands = 'waiting'", id);
   if (!plan) return no('NOT_OPEN');
   const { proposes } = bodyOf(plan);
-  if (yes) for (const [name, command] of Object.entries(proposes)) if (command) db.set(name, command);
+  if (yes) for (const [name, command] of Object.entries(proposes)) if (command) db.set(name === 'check' ? 'new_check' : name, command);
+  if (db.text('new_check') === db.text('check')) db.set('new_check', '');
   db.run('update plans set commands = ? where id = ?', yes ? 'accepted' : 'refused', id);
   return { ok: true };
 }

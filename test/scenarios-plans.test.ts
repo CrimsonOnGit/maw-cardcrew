@@ -1,6 +1,7 @@
 // Plans: what they may touch, and what changes when the owner says yes.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { commandsNow } from '../src/coordinator/rules/plan-job.ts';
 import { M, cardIn, code, feature, fresh, from, joined, note, planned, problems } from './world.ts';
 
 test('cards that waited for a replaced card wait for those that take over from it', () => {
@@ -204,7 +205,9 @@ test('new commands of a plan count only after a yes of their own', () => {
   const plan = w.e.asks(3).commands!;
   equal(w.e.db.text('check'), 'node --test');
   ok(w.e.acceptCommands(plan, true, 4).ok);
-  equal(w.e.db.text('check'), 'node --test && node lint.js');
+  equal(w.e.db.text('check'), 'node --test', 'it counts from the first card that passes it');
+  equal(w.e.db.text('new_check'), 'node --test && node lint.js');
+  equal(commandsNow(w.e.db).check, 'node --test && node lint.js', 'the next planner builds on it');
   equal(w.e.asks(5).commands, null);
   equal(code(w.e.acceptCommands(plan, true, 6)), 'NOT_OPEN');
 });

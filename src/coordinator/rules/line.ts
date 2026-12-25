@@ -9,6 +9,9 @@ import { takeAway } from './work.ts';
 
 const backToLine = (db: Db, id: number): void => void db.run("update line set state = 'waiting', candidate = null, base = null where id = ?", id);
 
+/** Built, but nobody knows yet whether it passes. */
+export const untested = (db: Db): LineRow | undefined => db.one<LineRow>("select * from line where state = 'built' order by id");
+
 /** The next cards to build a candidate from, at most so many. While `main` is broken, only repairs. */
 export function toBuild(db: Db, most: number): LineRow[] {
   if (db.has("select 1 from line where state in ('built', 'green')")) return [];
@@ -30,12 +33,12 @@ export function noteBuilt(db: Db, base: string, built: { row: LineRow; sha: stri
   return merged.map(({ row }) => row.id);
 }
 
-/** The result of the full check. If several cards were tested together and it failed, each is tested alone next. */
-export function noteResult(db: Db, ids: number[], passed: boolean, output: string, now: number): void {
+/** The result of the full check. If several cards were tested together and it failed, each is tested alone next. check: the one that was passed, or ''. */
+export function noteResult(db: Db, ids: number[], passed: boolean, output: string, check: string, now: number): void {
   for (const id of ids) {
     const row = db.one<LineRow>("select * from line where id = ? and state = 'built'", id);
     if (!row) continue;
-    if (passed) db.run("update line set state = 'green' where id = ?", id);
+    if (passed) db.run("update line set state = 'green', passed_with = ? where id = ?", check, id);
     else if (ids.length > 1) backToLine(db, id);
     else {
       db.run("update line set state = 'failed', output = ? where id = ?", output, id);
@@ -53,12 +56,17 @@ export const buildAgain = (db: Db, rows: LineRow[]): void => rows.forEach((row) 
 
 /** Git shows these cards as part of `main`. */
 export function noteLanded(db: Db, rows: LineRow[], now: number): void {
-  for (const { id, card, candidate } of rows) {
+  for (const { id, card, candidate, passed_with: check } of rows) {
     db.run("update line set state = 'merged' where id = ?", id);
     db.set('main', candidate!);
     finishCard(db, card, now);
     if (cardOf(db, card)!.repair) healed(db);
     if (db.text('base') === card) db.set('base', '');
+    if (check && check === db.text('new_check')) {
+      db.set('check', check);
+      db.set('new_check', '');
+      db.event(now, 'check.new', card, '', check);
+    }
     featureLanded(db, card, now);
   }
 }
@@ -67,13 +75,15 @@ export function noteLanded(db: Db, rows: LineRow[], now: number): void {
 
 /** The check failed twice on `main` itself. Nobody is blamed, and only a repair may start and land. */
 export function mainBroken(db: Db, output: string, now: number): void {
-  if (!db.number('broken')) db.set('breakages', db.number('breakages') + 1);
+  if (!db.number('broken')) {
+    db.set('breakages', db.number('breakages') + 1);
+    db.event(now, 'main.broken');
+  }
   db.set('broken', 1);
   db.set('broken_output', output);
   db.set('test_main', 0);
   db.run("update cards set repair = 1 where own = 1 and state in ('ready', 'merging')");
   for (const row of db.all<LineRow>("select * from line where state = 'built'")) backToLine(db, row.id);
-  db.event(now, 'main.broken');
 }
 /** It passes again. The cause may have been a port in use, the network or the date. */
 export function mainFine(db: Db, now: number): void {
@@ -81,6 +91,12 @@ export function mainFine(db: Db, now: number): void {
   if (!db.number('broken')) return;
   healed(db);
   db.event(now, 'main.fine');
+}
+/** The owner takes over what somebody else has put on `main`. It is tested before anything else lands. */
+export function adoptMain(db: Db, sha: string, now: number): void {
+  db.set('main', sha);
+  db.set('test_main', 1);
+  db.event(now, 'main.adopted');
 }
 /** Repairs that are still open become ordinary cards. Nobody plans one any more. */
 function healed(db: Db): void {

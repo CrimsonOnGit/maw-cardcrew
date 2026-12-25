@@ -2,6 +2,7 @@
 import { badPath, covers, fold, foldedClash, isProtected, unstorable } from '../../shared/paths.ts';
 import { LIMITS, TIMES } from '../times.ts';
 import type { Db } from '../db.ts';
+import type { Package } from '../packages.ts';
 import { no, UNKNOWN, type CardRow, type JobRow, type Result } from '../rows.ts';
 import {
   behindClick,
@@ -189,6 +190,15 @@ export function needsClick(db: Db, chat: string, card: string, round: number, sh
   tell(db, chat, { what: 'click', card, try: round });
   return { ok: true };
 }
+/** The owner said yes. These packages need no second click, and the check of the card runs now. */
+export function allow(db: Db, id: string, packages: Package[], now: number): Result {
+  if (!db.run("update cards set click = 2 where id = ? and click = 1 and state = 'review'", id)) return no('NOT_OPEN');
+  for (const { file, entry } of packages) db.run('insert or ignore into allowed_packages values(?, ?)', file, entry);
+  db.event(now, 'card.allowed', id);
+  return { ok: true };
+}
+/** Its check could not run, so the owner is asked once more. */
+export const askAgain = (db: Db, id: string): void => void db.run('update cards set click = 1 where id = ? and click = 2', id);
 /** What became of it: the owner said yes and the check passed or failed, or the owner said no. */
 export function clicked(db: Db, id: string, end: 'passed' | 'failed' | 'refused', text: string, now: number): Result {
   const card = cardOf(db, id);
@@ -203,8 +213,18 @@ export function clicked(db: Db, id: string, end: 'passed' | 'failed' | 'refused'
 
 /** After a restart no check is running any more. */
 export function restarted(db: Db, now: number): void {
-  for (const job of db.all<JobRow>('select * from jobs where checking = 1')) tell(db, job.chat, { what: 'again', card: job.card, try: job.try });
-  db.run('update jobs set checking = 0, last_sign = ? where checking = 1', now);
+  for (const job of db.all<JobRow>('select * from jobs where checking = 1')) again(db, job, now);
+}
+function again(db: Db, job: JobRow, now: number): void {
+  tell(db, job.chat, { what: 'again', card: job.card, try: job.try });
+  db.run('update jobs set checking = 0, last_sign = ? where id = ?', now, job.id);
+}
+/** The check could not run, and that is not the fault of the chat. It hands in again. */
+export function checkLost(db: Db, chat: string, card: string, round: number, sha: string, now: number): Result {
+  const job = waitsFor(db, chat, card, round, sha);
+  if (!job) return no('OLD');
+  again(db, job, now);
+  return { ok: true };
 }
 
 // ---- one more file, and giving a job back ----

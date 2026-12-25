@@ -290,6 +290,7 @@ export class Run {
 
   /** The check of one hand-in is over. */
   checkOver(): void {
+    this.#afterClick();
     if (!this.checks.length) return;
     const { chat, card, try: round, sha } = this.checks.splice(this.below(this.checks.length), 1)[0]!;
     if (this.chance(0.04) && this.e.needsClick(chat, card, round, sha, '', this.now).ok) {
@@ -309,6 +310,18 @@ export class Run {
     this.count(end.ok ? (good ? 'check passed' : 'check failed') : 'five failed checks ended a try');
   }
 
+  /** The owner has said yes, and the check that ran then is over. */
+  #afterClick(): void {
+    const running = this.e.db.list('select id from cards where click = 2 order by id');
+    if (!running.length) return;
+    const card = this.pick(running),
+      end = this.pick(['passed', 'passed', 'passed', 'failed', 'lost'] as const);
+    if (end === 'lost') this.e.askAgain(card, this.now);
+    else if (!this.e.clicked(card, end, '', this.now).ok) throw new Error(`16: the check of ${card} counts for nothing`);
+    if (end === 'passed') this.allowed.add(card);
+    this.count(`check after the click: ${end}`);
+  }
+
   /** One step of the merge line. */
   async line(calm: boolean): Promise<void> {
     const { db } = this.e;
@@ -320,13 +333,15 @@ export class Run {
         this.count('main found broken');
         return;
       }
-      const good = this.chance(calm ? 0.97 : 0.75);
+      const good = this.chance(calm ? 0.97 : 0.75),
+        check = this.pick(this.e.needed(built[0]!.card).checks);
       if (good) for (const { candidate } of built) this.passed.add(candidate);
       this.e.lineResult(
         built.map(({ id }) => id),
         good,
         'red',
         this.now,
+        check,
       );
       this.count(good ? 'merge line passed' : 'merge line failed');
       return;

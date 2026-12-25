@@ -115,6 +115,11 @@ export function check(run: Run): void {
     for (const id of guarded) if (jobs.get(id)?.[0]?.kind === 'review' && !run.allowed.has(id)) wrong(`19: ${id} is reviewed although the owner never saw it`);
   }
   run.later = later;
+
+  // 20. A new check counts from the first card that has landed with it. Projects that had one from the start have 'c'.
+  const check = db.text('check');
+  if (check && check !== 'c' && !db.has("select 1 from line where state = 'merged' and passed_with = ?", check)) wrong(`20: no card has passed "${check}"`);
+  if (check && check === db.text('new_check')) wrong('20: a check that counts is still new');
 }
 
 /** 13. "All is finished" is told only if that is true. */

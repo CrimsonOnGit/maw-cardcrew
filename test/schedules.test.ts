@@ -42,6 +42,8 @@ test(`${projects} projects and ${nights} nights without the owner: all rules hol
     'a protected file waits for the owner',
     'plan for stage counted by itself',
     'plan sent back',
+    'check after the click: passed',
+    'check after the click: lost',
     'left in the morning: a plan with later',
     'chat heard "done"',
   ]) {

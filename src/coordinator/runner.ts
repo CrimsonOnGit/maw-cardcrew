@@ -49,6 +49,7 @@ export class Runner {
   readonly #variables: string[];
   readonly #now: () => number;
   #atOnce = 1;
+  #over = false;
 
   constructor({ atOnce = Math.floor(availableParallelism() / 2), variables = [], now = () => performance.now() }: Options = {}) {
     this.atOnce = atOnce;
@@ -66,6 +67,7 @@ export class Runner {
   /** A check with the same id is stopped and forgotten first. */
   run(job: Job): void {
     void this.stop(job.id);
+    if (this.#over) return;
     let finish: Check['finish'] = () => {};
     const over = new Promise<State | null>((done) => (finish = done)),
       check: Check = { job, state: 'waiting', at: this.#now(), ms: 0, over, finish };
@@ -96,8 +98,9 @@ export class Runner {
     check.finish(null);
     await check.command?.end();
   }
-  /** Ends everything. */
+  /** Ends everything, and nothing new begins. */
   async end(): Promise<void> {
+    this.#over = true;
     await Promise.all([...this.#checks.keys()].map((id) => this.stop(id)));
   }
 

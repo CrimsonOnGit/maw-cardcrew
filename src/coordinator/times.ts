@@ -19,6 +19,11 @@ export const TIMES = {
   pcAway: 2 * MINUTE,
   /** The owner hears about a PC that is away. */
   pcMissed: 5 * MINUTE,
+  /** A broken `main` is tested again. */
+  testAgain: 10 * MINUTE,
+  /** So long may the check run, and a proof, unless the project sets other limits. */
+  check: 15 * MINUTE,
+  proof: 2 * MINUTE,
   /** The owner hears about a card that one chat has had for so long. */
   slow: 2 * HOUR,
   joinCode: 12 * HOUR,

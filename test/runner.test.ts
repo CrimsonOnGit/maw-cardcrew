@@ -95,6 +95,16 @@ const withBench =
 
 describe('one check', { concurrency: 4, timeout: 40_000 }, () => {
   test(
+    'once everything has ended, nothing new begins',
+    withBench(async (b) => {
+      await b.runner.end();
+      b.run('late', 'echo x > made.txt');
+      equal(await b.runner.over('late'), null);
+      equal(b.is('late'), undefined);
+      ok(!existsSync(path.join(b.dir, 'made.txt')));
+    }),
+  );
+  test(
     'it passes or fails, and its output is kept as it came',
     withBench(async (b) => {
       b.run('good', `echo "Zoë's"; node -e 'console.error("2: \\\\ $HOME *")'; echo three`);

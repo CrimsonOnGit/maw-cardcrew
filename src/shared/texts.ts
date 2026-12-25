@@ -1,0 +1,34 @@
+// Texts that chats read.
+
+/** maple-8f2a: maple */
+export const short = (name: string): string => name.replace(/-[0-9a-f]{4}$/, '');
+
+/** So much of an output is shown. */
+const SHOWN = 3000;
+
+const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`;
+const duration = (seconds: number): string => (seconds % 60 ? count(seconds, 'second') : count(seconds / 60, 'minute'));
+
+interface Failed {
+  /** "The check", "Setup", or which proof. */
+  what: string;
+  command: string;
+  output: string;
+  /** For a proof. */
+  expected?: string;
+  /** It was stopped after so many seconds. */
+  stopped?: number;
+}
+export function failed({ what, command, output, expected, stopped }: Failed): string {
+  const how = stopped ? `was stopped after ${duration(stopped)}` : expected === undefined ? 'failed' : 'does not show the expected text';
+  return [
+    `${what} ${how}.`,
+    `Command: ${command}`,
+    ...(expected === undefined ? [] : [`Expected in the output: ${expected}`]),
+    output.replaceAll('\r\n', '\n').trimEnd().slice(-SHOWN) || '(it printed nothing)',
+  ].join('\n');
+}
+export const proofOf = (card: string, title: string): string => `The proof of card ${card} (${title})`;
+
+export const notShown = (card: string, command: string, expected: string): string =>
+  `${card}: its proof does not show the fault. "${command}" prints "${expected}" today already. Choose one that fails now and passes after the repair.`;

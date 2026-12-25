@@ -84,17 +84,18 @@ function explain(run: Run): void {
     paths = allPaths(db),
     waits = new Set<string>();
   for (const card of cards) {
-    const reason = card.click
-      ? 'click'
-      : board.stuck.includes(card.id)
-        ? 'stuck'
-        : card.held
-          ? 'plan'
-          : board.reviewer.includes(card.id)
-            ? 'review'
-            : card.state === 'stopped' && plan
-              ? 'plan'
-              : '';
+    const reason =
+      card.click === 1
+        ? 'click'
+        : board.stuck.includes(card.id)
+          ? 'stuck'
+          : card.held
+            ? 'plan'
+            : board.reviewer.includes(card.id)
+              ? 'review'
+              : card.state === 'stopped' && plan
+                ? 'plan'
+                : '';
     if (!reason) continue;
     waits.add(card.id);
     run.count(`left in the morning: a card that waits for the owner (${reason})`);

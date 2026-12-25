@@ -13,19 +13,48 @@ export interface Measured {
   generated: string[];
 }
 
-/** Measures all files with a few calls, however many there are. */
-export async function measure(vault: Vault, sha: string): Promise<Measured> {
-  const empty = (await vault.run(['hash-object', '-t', 'tree', '--stdin'], { input: '' })).out.toString().trim();
-  const [tree, stat] = await Promise.all([
-    vault.run(['ls-tree', '-r', '-z', sha]),
-    vault.run(['diff-tree', '-r', '--numstat', '--no-renames', '-z', empty, sha]),
-  ]);
-  const blobs = new Map(
-    parts(tree.out).map((entry) => {
+/** All files of a commit, with the name under which git knows their content. */
+export async function files(vault: Vault, sha: string): Promise<Map<string, string>> {
+  return new Map(
+    parts((await vault.run(['ls-tree', '-r', '-z', sha])).out).map((entry) => {
       const tab = entry.indexOf('\t');
       return [entry.slice(tab + 1), entry.slice(0, tab).split(' ')[2]!];
     }),
   );
+}
+
+export interface Commit {
+  sha: string;
+  author: string;
+  title: string;
+  files: string[];
+}
+/** What is part of one version and not of an older one, the newest first, at most 50. */
+export async function commits(vault: Vault, older: string, newer: string): Promise<Commit[]> {
+  const how = ['--first-parent', '-m', '--name-only', '--no-renames', '--max-count=50', '-z', '--format=%x01%H%x02%an%x02%s%x02'];
+  const { out } = await vault.run(['log', ...how, newer, `^${older}`]);
+  return out
+    .toString()
+    .split('\u0001')
+    .slice(1)
+    .map((entry) => {
+      const [sha = '', author = '', title = '', names = ''] = entry.split('\u0002');
+      return {
+        sha,
+        author,
+        title,
+        files: names
+          .split('\0')
+          .map((name) => name.replace(/^\n/, ''))
+          .filter(Boolean),
+      };
+    });
+}
+
+/** Measures all files with a few calls, however many there are. */
+export async function measure(vault: Vault, sha: string): Promise<Measured> {
+  const empty = (await vault.run(['hash-object', '-t', 'tree', '--stdin'], { input: '' })).out.toString().trim();
+  const [blobs, stat] = await Promise.all([files(vault, sha), vault.run(['diff-tree', '-r', '--numstat', '--no-renames', '-z', empty, sha])]);
   const lines = parts(stat.out).flatMap((entry): [string, number][] => {
     const [added, , ...name] = entry.split('\t');
     return added === '-' ? [] : [[name.join('\t'), Number(added)]]; // a file that is no text has no length

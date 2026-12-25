@@ -33,10 +33,9 @@ export class Owner {
   }
   click(card: string): void {
     const run = this.#run,
-      end = run.pick(['passed', 'passed', 'passed', 'failed', 'refused'] as const);
-    if (!run.e.clicked(card, end, '', run.now).ok) return;
-    if (end === 'passed') run.allowed.add(card);
-    run.count(`click: ${end}`);
+      yes = run.chance(0.8);
+    if (!(yes ? run.e.allow(card, [], run.now) : run.e.clicked(card, 'refused', '', run.now)).ok) return;
+    run.count(`click: ${yes ? 'allowed' : 'refused'}`);
   }
   feature(id: string, likely: number): void {
     const run = this.#run,

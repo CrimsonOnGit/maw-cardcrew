@@ -23,7 +23,7 @@ export interface CardRow {
   check_cmd: string;
   proof_cmd: string;
   proof_text: string;
-  /** It waits for the owner's click, and nothing of it runs before. */
+  /** 1: it waits for the owner's click, and nothing of it runs before. 2: the owner said yes, and its check is running. */
   click: number;
   /** Its plan counted without the owner, and it names a protected file. */
   guarded: number;
@@ -130,6 +130,8 @@ export interface LineRow {
   base: string | null;
   candidate: string | null;
   state: string;
+  /** The check that it passed. '' if there was none: not checked. */
+  passed_with: string | null;
 }
 
 /** What the engine keeps of a plan until the owner has answered. */

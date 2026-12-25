@@ -36,7 +36,7 @@ create table declined(card text not null, chat text not null, kind text not null
 create table tries(card text not null, try integer not null, chat text not null, sha text not null, note text not null default '', at integer not null, primary key(card, try));
 create table saved(n integer primary key, card text not null, try integer not null, chat text not null, sha text not null, why text not null, at integer not null);
 create table reviews(n integer primary key, card text not null, try integer not null, chat text not null, sha text not null, verdict text not null, text text not null, at integer not null);
-create table line(id integer primary key, card text not null, try integer not null, sha text not null, base text, candidate text, state text not null, output text not null default '');
+create table line(id integer primary key, card text not null, try integer not null, sha text not null, base text, candidate text, state text not null, output text not null default '', passed_with text);
 create table features(
   id text primary key, of_goal integer, title text not null, finish_card text not null,
   try_say text not null default '', try_steps text not null default '[]', try_cmd text not null default '', try_open text not null default '',
@@ -55,6 +55,7 @@ create table ideas(
   cards text not null default '[]', plan integer, at integer not null);
 create table owner_list(id integer primary key, plan integer not null, text text not null, done integer not null default 0);
 create table allowed(card text not null, line text not null, primary key(card, line));
+create table allowed_packages(file text not null, entry text not null, primary key(file, entry));
 create table edits(path text primary key, state text not null default 'open');
 create table events(seq integer primary key, at integer not null, type text not null, card text not null default '', chat text not null default '', text text not null default '');
 create table settings(key text primary key, value not null);

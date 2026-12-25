@@ -4,7 +4,8 @@ import type { Db } from '../db.ts';
 import type { CardRow, FeatureRow, JobRow, PlanRow } from '../rows.ts';
 import { laterOf, requestOf } from './goals.ts';
 
-export const commandsNow = (db: Db): Commands => ({ setup: db.text('setup'), check: db.text('check'), start: db.text('start') });
+/** As the planner sees them: a new check that no card has passed yet is there already. */
+export const commandsNow = (db: Db): Commands => ({ setup: db.text('setup'), check: db.text('new_check') || db.text('check'), start: db.text('start') });
 
 /** The plan in force, in the form in which a new plan is put on top of it. */
 export function planInForce(db: Db): Pick<Plan, 'features' | 'cards'> {

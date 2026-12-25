@@ -1,7 +1,8 @@
 // The way in to the card rules. Only this class changes the state of cards. Every method takes the time in seconds and runs in one transaction; the rules themselves stand in rules/.
 import type { Commands, Joined as JoinedPlan } from '../shared/plan-types.ts';
 import { Db } from './db.ts';
-import { no, type Answer, type JobRow, type Result, type Told } from './rows.ts';
+import type { Package } from './packages.ts';
+import { no, type Answer, type JobRow, type LineRow, type Result, type Told } from './rows.ts';
 import { TIMES } from './times.ts';
 import { keepGoing, settle } from './rules/alone.ts';
 import { asks, type Asks } from './rules/asks.ts';
@@ -9,6 +10,7 @@ import * as chats from './rules/chats.ts';
 import { ownerTried, tried } from './rules/features.ts';
 import * as goals from './rules/goals.ts';
 import * as line from './rules/line.ts';
+import { needed, type Needed } from './rules/needed.ts';
 import { next } from './rules/next.ts';
 import { planJob, type PlanJob } from './rules/plan-job.ts';
 import * as plans from './rules/plans.ts';
@@ -17,6 +19,8 @@ import * as work from './rules/work.ts';
 
 export type * from './rows.ts';
 export type { Asks } from './rules/asks.ts';
+export type { Package } from './packages.ts';
+export type { Needed, Proof } from './rules/needed.ts';
 export { UNKNOWN } from './rows.ts';
 
 /** What the merge line needs from git. Git works while no transaction is open. */
@@ -112,6 +116,9 @@ export class Engine {
   needsClick(chat: string, card: string, round: number, sha: string, note: string, now: number): Result {
     return this.#do(now, (db) => work.needsClick(db, chat, card, round, sha, note, now));
   }
+  checkLost(chat: string, card: string, round: number, sha: string, now: number): Result {
+    return this.#do(now, (db) => work.checkLost(db, chat, card, round, sha, now));
+  }
   restarted(now: number): void {
     this.#do(now, (db) => work.restarted(db, now));
   }
@@ -153,8 +160,19 @@ export class Engine {
     }
     return this.#do(now, (db) => line.noteBuilt(db, base, built, now));
   }
-  lineResult(ids: number[], passed: boolean, output: string, now: number): void {
-    this.#do(now, (db) => line.noteResult(db, ids, passed, output, now));
+  /** What waits for its test, and what has to pass. card: '' for `main` itself. */
+  lineUntested(): LineRow | undefined {
+    return line.untested(this.db);
+  }
+  /** Is there a card that could be built now? */
+  lineWaits(): boolean {
+    return line.toBuild(this.db, 1).length > 0;
+  }
+  needed(card: string): Needed {
+    return needed(this.db, card);
+  }
+  lineResult(ids: number[], passed: boolean, output: string, now: number, check = ''): void {
+    this.#do(now, (db) => line.noteResult(db, ids, passed, output, check, now));
   }
   /** Moves `main` to what was tested. After a crash it finishes what had already moved. */
   async lineFinish(repo: Repo, now: number): Promise<'nothing' | 'landed' | 'build again' | { failed: string }> {
@@ -175,6 +193,21 @@ export class Engine {
     });
     return 'landed';
   }
+  /** The line has stopped, and why. */
+  lineStopped(text: string, now: number): void {
+    this.#do(now, (db) => db.event(now, 'line.stopped', '', '', text));
+  }
+  /** Where `main` stands before the first card lands. */
+  noteMain(sha: string, now: number): void {
+    this.#do(now, (db) => db.set('main', sha));
+  }
+  adoptMain(sha: string, now: number): void {
+    this.#do(now, (db) => line.adoptMain(db, sha, now));
+  }
+  /** A mark for the packages that are installed in the owner's folder. */
+  noteInstalled(mark: string, now: number): void {
+    this.#do(now, (db) => db.set('installed', mark));
+  }
   mainBroken(output: string, now: number): void {
     this.#do(now, (db) => line.mainBroken(db, output, now));
   }
@@ -191,7 +224,7 @@ export class Engine {
   }
   /** The commands of the project, as the owner confirmed them. */
   useCommands(commands: Commands, now: number): void {
-    this.#do(now, (db) => Object.entries(commands).forEach(([name, command]) => db.set(name, command)));
+    this.#do(now, (db) => Object.entries({ ...commands, new_check: '' }).forEach(([name, command]) => db.set(name, command)));
   }
   /** Names that the owner adds: protected files. */
   protect(names: string[], now: number): void {
@@ -280,6 +313,12 @@ export class Engine {
   }
   land(commits: string[], files: string[], wait: boolean, now: number): Result {
     return this.#do(now, (db) => line.land(db, commits, files, wait, now));
+  }
+  allow(card: string, packages: Package[], now: number): Result {
+    return this.#do(now, (db) => work.allow(db, card, packages, now));
+  }
+  askAgain(card: string, now: number): void {
+    this.#do(now, (db) => work.askAgain(db, card));
   }
   clicked(card: string, end: 'passed' | 'failed' | 'refused', text: string, now: number): Result {
     return this.#do(now, (db) => work.clicked(db, card, end, text, now));

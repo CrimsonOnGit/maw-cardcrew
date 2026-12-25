@@ -91,7 +91,7 @@ export function workLeft(db: Db, givenUp: string[]): number {
     waitsForOwner = behindClick(db, locksNow(db)),
     stuck = new Set(
       cards
-        .filter((card) => card.click || givenUp.includes(card.id) || (card.state === 'ready' && waitsForOwner(card.id, paths(card.id))))
+        .filter((card) => card.click === 1 || givenUp.includes(card.id) || (card.state === 'ready' && waitsForOwner(card.id, paths(card.id))))
         .map((card) => card.id),
     );
   for (let before = -1; before !== stuck.size;) {

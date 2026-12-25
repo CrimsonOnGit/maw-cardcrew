@@ -5,10 +5,11 @@ import path from 'node:path';
 import { makeOnce, removeLocks } from './disk.ts';
 import { git, GitFailed, options, parts, settingsFrom, settingsHere, settingsIn, type How, type Said, type Settings } from './git.ts';
 import { accept, take, type HandIn, type Taken } from './hand-in.ts';
-import { change, measure, type Change, type Measured } from './look.ts';
+import { change, commits, measure, type Change, type Commit, type Measured } from './look.ts';
 import { findStart, started, type Saved, type Start } from './start.ts';
+import { short } from './texts.ts';
 
-export type { Change, HandIn, Measured, Saved, Start, Taken };
+export type { Change, Commit, HandIn, Measured, Saved, Start, Taken };
 
 /** One changed file. mode and blob are those after the change, 000000 if the file is gone. before: what it held, '' if that was no file. */
 export interface Changed {
@@ -101,6 +102,12 @@ export class Vault {
       if ((await this.main()) !== expected) return 'main changed';
       return { failed: (error as Error).message };
     }
+  }
+
+  /** `main` goes back to where it was. What it held instead gets a name of its own. */
+  async putBack(from: string, to: string): Promise<'moved' | 'main changed' | { failed: string }> {
+    if (from) await this.run(['update-ref', `refs/crew/put-aside/${from}`, from]);
+    return this.move(from, to);
   }
 
   // ---- where a card starts ----
@@ -206,6 +213,13 @@ export class Vault {
     }
     return changed;
   }
+  commits(older: string, newer: string): Promise<Commit[]> {
+    return commits(this, older, newer);
+  }
+  /** The commit from which both have grown. */
+  forkOf(a: string, b: string): Promise<string> {
+    return line(this.run(['merge-base', a, b]));
+  }
   treeOf(sha: string): Promise<string> {
     return line(this.run(['rev-parse', `${sha}^{tree}`]));
   }
@@ -278,11 +292,10 @@ const inFolder = (dir: string): string[] => ['--work-tree', dir];
 
 /** The text of a merge. It may become public, so it holds short names only and calls no stranger and no issue by accident. */
 export function mergeMessage({ id, title, maker, reviewer }: { id: string; title: string; maker: string; reviewer: string }): string {
-  const short = (name: string): string => name.replace(/-[0-9a-f]{4}$/, ''),
-    plain = title
-      .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-      .replace(/([@#])(?=\S)/g, '$1 ')
-      .trim();
+  const plain = title
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/([@#])(?=\S)/g, '$1 ')
+    .trim();
   const people = [maker && `Made-by: ${short(maker)}`, reviewer && `Reviewed-by: ${short(reviewer)}`].filter(Boolean);
   return [`${id}: ${plain}`, '', `Card: ${id}`, ...people].join('\n');
 }
