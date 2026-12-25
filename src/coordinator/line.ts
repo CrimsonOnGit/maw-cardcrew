@@ -5,7 +5,6 @@ import { emptied } from '../shared/disk.ts';
 import { updateFolder, type Folder } from '../shared/folder.ts';
 import { mergeMessage, type Commit } from '../shared/vault.ts';
 import type { CardRow, LineRow, Needed, Repo, Result } from './engine.ts';
-import { writePlanFile } from './plan-file.ts';
 import { no } from './rows.ts';
 import { Tester, type Parts, type Tested } from './tester.ts';
 import { TIMES } from './times.ts';
@@ -58,7 +57,6 @@ export class Line {
     try {
       const more = await this.#next();
       this.#failures = 0;
-      await writePlanFile(this.#parts.engine.db, this.#parts.root);
       return more;
     } catch (error) {
       if (++this.#failures < 2) {

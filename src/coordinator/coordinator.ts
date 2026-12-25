@@ -1,0 +1,198 @@
+// Everything that runs on the main PC for one project, put together: the card rules, git, the checks, the merge line and the door for chats and owner.
+import { existsSync } from 'node:fs';
+import { open, readdir, rename, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { waits as waitsOf } from '../shared/apps.ts';
+import { Again } from '../shared/again.ts';
+import { fold, foldedClash } from '../shared/paths.ts';
+import { makeState, projectId, saveChatKey } from '../shared/state.ts';
+import { Vault } from '../shared/vault.ts';
+import type { Db } from './db.ts';
+import { Desk, type DeskParts, type Side } from './desk.ts';
+import { Engine } from './engine.ts';
+import { HandIns } from './hand-ins.ts';
+import { Codes, Keys } from './keys.ts';
+import { Line } from './line.ts';
+import { Live } from './live.ts';
+import { orders } from './orders.ts';
+import { writePlanFile } from './plan-file.ts';
+import { pathsOf } from './rules/cards.ts';
+import { Runner } from './runner.ts';
+import { Server } from './server.ts';
+import { MINUTE } from './times.ts';
+
+export interface Settings {
+  /** The project folder of the owner, and the branch that the crew works on. */
+  root: string;
+  branch: string;
+  /** The state folder of this project. */
+  state: string;
+  port: number;
+  /** The folders and notes of the chats on this PC. */
+  side: (vault: Vault, engine: Engine) => Side;
+  waits?: DeskParts['waits'];
+  /** Seconds. */
+  now?: () => number;
+  /** How long the merge line waits before it tries something again that git could not do. */
+  pauseMs?: number;
+  log?: (error: unknown) => void;
+}
+
+/** So many copies of the database stay. */
+const COPIES = 3;
+
+export class Coordinator {
+  readonly project: string;
+  readonly engine: Engine;
+  readonly vault: Vault;
+  readonly runner = new Runner();
+  readonly line: Line;
+  readonly hand: HandIns;
+  readonly desk: Desk;
+  readonly keys: Keys;
+  readonly codes: Codes;
+  readonly #live: Live;
+  readonly #settings: Settings;
+  readonly #now: () => number;
+  readonly #lining: Again;
+  readonly #writing: Again;
+  #server: Server | null = null;
+  #clock: NodeJS.Timeout | undefined;
+
+  private constructor(settings: Settings, project: string, engine: Engine, vault: Vault, keys: Keys) {
+    const { root, branch, now = () => Math.floor(Date.now() / 1000), waits = waitsOf, pauseMs } = settings;
+    this.#settings = settings;
+    this.#now = now;
+    this.project = project;
+    this.engine = engine;
+    this.vault = vault;
+    this.keys = keys;
+    this.codes = new Codes(engine);
+    const parts = { engine, vault, runner: this.runner, root, branch, now, ...(pauseMs === undefined ? {} : { pauseMs }) };
+    this.line = new Line(parts);
+    this.hand = new HandIns(parts);
+    const hands = orders({
+      engine,
+      now,
+      keep: (card, round, sha) => vault.keep(card, round, sha),
+      untouched: (card, round) => this.#untouched(card, round),
+      start: (...handIn) => this.hand.start(...handIn),
+    });
+    this.desk = new Desk({ engine, orders: hands, now, waits });
+    this.#live = new Live(() => ({ project, asks: engine.asks(now()) }));
+    this.#lining = new Again(async () => {
+      while (await this.line.tick());
+    });
+    this.#writing = new Again(() => writePlanFile(engine.db, root), 1000);
+  }
+
+  /** It fails if it runs already for this project, or if another program has the port. Then nothing is left behind. */
+  static async start(settings: Settings): Promise<Coordinator> {
+    const { root, branch, state, port, side } = settings;
+    const project = await projectId(root);
+    await makeState(state);
+    const file = path.join(state, 'crew.db'),
+      known = existsSync(file),
+      engine = new Engine(file); // from here on nobody else can work with it
+    let site: Coordinator | null = null;
+    try {
+      if (known) await copyAside(engine.db, path.join(state, 'copies'));
+      const vault = await Vault.open(path.join(state, 'vault.git'), root);
+      if (!(await vault.main())) await vault.importProject(root, branch);
+      site = new Coordinator(settings, project, engine, vault, await Keys.open(state, engine.db));
+      engine.restarted(site.#now());
+      site.#server = await Server.open(site.#door(side(vault, engine)), port);
+    } catch (error) {
+      if (site) await site.stop();
+      else engine.close();
+      throw error;
+    }
+    site.#begin();
+    return site;
+  }
+  get port(): number {
+    return this.#server!.port;
+  }
+
+  #begin(): void {
+    this.engine.changed = () => this.#changed();
+    this.hand.resume();
+    this.#clock = setInterval(() => this.minute(), MINUTE * 1000);
+    this.#changed();
+  }
+  /** Whoever waits looks again, the merge line has something to do, and the page and the plan file show it. */
+  #changed(): void {
+    this.desk.wake();
+    this.#live.changed();
+    this.#lining.ask();
+    this.#writing.ask();
+  }
+  /** Some things only need time. */
+  minute(): void {
+    this.engine.tick(this.#now());
+  }
+
+  /** The chats ask again when it is back. */
+  async stop(): Promise<void> {
+    this.engine.changed = () => {};
+    clearInterval(this.#clock);
+    this.desk.end();
+    this.#live.end();
+    await this.#server?.close();
+    await this.runner.end();
+    await Promise.all([this.#lining.end(), this.#writing.end(), this.hand.idle()]);
+    this.engine.close();
+  }
+
+  // ---- the door ----
+
+  #door(side: Side): Parameters<typeof Server.open>[0] {
+    const { project, keys, desk } = this,
+      { state, log = console.error } = this.#settings;
+    return {
+      project,
+      keys,
+      desk,
+      side,
+      live: this.#live,
+      log,
+      join: async (code, mark) => {
+        const joined = this.engine.join(code, '', mark, this.#now());
+        if (!joined.ok) return joined;
+        const { key, ...chat } = joined;
+        await saveChatKey(state, joined.id, key);
+        return chat;
+      },
+      owner: {
+        code: ({ role, app, fresh }) => this.codes.line(role === 'planner' ? 'planner' : 'crew', String(app ?? ''), this.#now(), !!fresh),
+      },
+    };
+  }
+
+  /** Has nothing that the card needs changed on `main` since its chat started? */
+  async #untouched(card: string, round: number): Promise<boolean> {
+    const start = await this.vault.started(card, round);
+    if (!start) return false;
+    const { change, rely } = pathsOf(this.engine.db, card),
+      changed = await this.vault.changes(start.main, await this.vault.main());
+    return !changed.some((file) => [...change, ...rely].some((path) => foldedClash(path, fold(file.path))));
+  }
+}
+
+/** The database as it was at the last starts. */
+async function copyAside(db: Db, dir: string): Promise<void> {
+  await makeState(dir);
+  const copy = path.join(dir, `${new Date().toISOString().replaceAll(':', '-')}.db`),
+    draft = `${copy}.new`;
+  db.copyTo(draft);
+  const handle = await open(draft, 'r+');
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  await rename(draft, copy);
+  const all = (await readdir(dir)).sort();
+  await Promise.all(all.filter((name) => !name.endsWith('.db')).map((name) => rm(path.join(dir, name), { force: true })));
+  for (const name of all.filter((name) => name.endsWith('.db')).slice(0, -COPIES)) await rm(path.join(dir, name), { force: true });
+}
