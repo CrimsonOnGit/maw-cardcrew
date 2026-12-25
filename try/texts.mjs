@@ -1,4 +1,4 @@
-// THROWAWAY SPIKE. The texts of the build sheet, version 6: a finished card is answered with the next job, cards say what they are good for, and bugs are described.
+// THROWAWAY SPIKE. The texts that chats get: a finished card is answered with the next job, cards say what they are good for, and bugs are described.
 import { bar as clean } from './clean.mjs';
 export const crew = './.cardcrew/crew'; export const short = (n) => String(n).split('-')[0]; const B = (t, pad = '  ') => String(t).trimEnd().split('\n').map((l) => `${pad}| ${l}`).join('\n');
 const list = (a) => a.map((x) => `  ${x}`).join('\n');
