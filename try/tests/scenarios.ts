@@ -1,6 +1,6 @@
 // THROWAWAY. The situations with which audit 1 broke the first version of the rules. Each must now end well.
-import { rmSync } from 'node:fs'; import { Engine, FakeRepo, clash, fold } from '../engine.ts';
-let n = 0, bad = 0; const fresh = (chats: string[]) => { const f = `/tmp/sc-${process.pid}-${++n}.db`; for (const s of ['', '-wal', '-shm']) rmSync(f + s, { force: true }); const e = new Engine(f); e.tick(0); for (const c of chats) e.addAgent(c, true, 0); return e; };
+import { rmSync } from 'node:fs'; import { Engine, FakeRepo, clash, fold } from '../engine.ts'; import { temp } from '../os.mjs';
+let n = 0, bad = 0; const fresh = (chats: string[]) => { const f = `${temp()}/sc-${process.pid}-${++n}.db`; for (const s of ['', '-wal', '-shm']) rmSync(f + s, { force: true }); const e = new Engine(f); e.tick(0); for (const c of chats) e.addAgent(c, true, 0); return e; };
 const t = (name: string, ok: boolean, more: any = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more !== '' ? '  ' + JSON.stringify(more) : ''}`); };
 const awake = (e: Engine, from: number, to: number, busy: string[] = [], sha: string | null = null) => { for (let x = from; x <= to; x += 60) { for (const a of busy) e.next(a, x); for (const j of e.overdue(x)) e.reclaim(j.card, j.agent, j.try, sha, x); } };
 const M = 60;

@@ -1,7 +1,11 @@
 // THROWAWAY SPIKE. git work, used in the same way on both PCs: card folders, hand-in, and packs that carry commits from one PC to the other.
 import { execFileSync } from 'node:child_process'; import { mkdirSync, rmSync, existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'; import path from 'node:path';
 const env = { ...process.env, GIT_AUTHOR_NAME: 'MAW Cardcrew', GIT_AUTHOR_EMAIL: 'crew@localhost', GIT_COMMITTER_NAME: 'MAW Cardcrew', GIT_COMMITTER_EMAIL: 'crew@localhost', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: '/dev/null' }; let n = 0;
-export const raw = (args, o = {}) => execFileSync('git', args, { env: { ...env, ...(o.env ?? {}) }, cwd: o.cwd, input: o.input, encoding: o.bytes ? 'buffer' : 'utf8', stdio: [o.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 1 << 29 });
+/** Card folders, check folders and hand-ins all use the line endings that the owner's project folder has on this PC. Otherwise every line would count as changed. */
+export const settings = (root) => { const own = (k) => { try { return execFileSync('git', ['config', '--get', k], { cwd: existsSync(root) ? root : undefined, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim(); } catch { return ''; } }; const all = [['core.longpaths', 'true'], ['core.quotepath', 'false'], ['core.autocrlf', own('core.autocrlf') || 'false'], ...(own('core.eol') ? [['core.eol', own('core.eol')]] : [])]; env.GIT_CONFIG_COUNT = String(all.length); all.forEach(([k, v], i) => { env[`GIT_CONFIG_KEY_${i}`] = k; env[`GIT_CONFIG_VALUE_${i}`] = v; }); };
+/** Only for the test: git fails once, or the program ends hard, while the change for a review is being read. */
+const trap = (args) => { const f = process.env.TRAP; if (!f || !existsSync(f) || !args.includes('diff') || args.some((a) => ['--name-only', '--numstat', '--quiet'].includes(a))) return; const how = readFileSync(f, 'utf8'); rmSync(f); if (how === 'kill') process.kill(process.pid, 'SIGKILL'); throw new Error('fatal: made up for the test'); };
+export const raw = (args, o = {}) => { trap(args); return execFileSync('git', args, { windowsHide: true, env: { ...env, ...(o.env ?? {}) }, cwd: o.cwd, input: o.input, encoding: o.bytes ? 'buffer' : 'utf8', stdio: [o.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 1 << 29 }); };
 export const git = (...a) => raw(a).trim(); export const inDir = (cwd, ...a) => raw(a, { cwd }).trim(); const nul = (s) => s.split('\0').filter(Boolean);
 export const inside = (list, f) => list.some((w) => { const a = w.replace(/^\.\//, '').replace(/\/$/, '').toLowerCase(), b = f.toLowerCase(); return a === '.' || a === '' || b === a || b.startsWith(a + '/'); });
 export class Vault {
@@ -15,8 +19,8 @@ export class Vault {
   keep(name, sha) { this.g('update-ref', `refs/crew/${name}/${sha.slice(0, 12)}`, sha); }
   /** A card folder: one commit, no history, no remote. Made once; the mark is written last. */
   folder(dir, sha) {
-    const mark = path.join(dir, '.git/crew-ready'); if (existsSync(mark) && readFileSync(mark, 'utf8') === sha) return 'left alone'; const ref = `refs/crew/start/${process.pid}-${++n}`; rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true }); this.g('update-ref', ref, sha);
-    inDir(dir, 'init', '-q'); inDir(dir, 'fetch', '-q', '--depth', '1', '--no-tags', 'file://' + this.dir, ref); inDir(dir, 'checkout', '-q', '--detach', 'FETCH_HEAD'); rmSync(path.join(dir, '.git/FETCH_HEAD'), { force: true }); this.g('update-ref', '-d', ref); writeFileSync(mark, sha); return 'made';
+    const mark = path.join(dir, '.git/crew-ready'); if (existsSync(mark) && readFileSync(mark, 'utf8') === sha) return 'left alone'; const ref = `refs/crew/start/${process.pid}-${++n}`; rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); mkdirSync(dir, { recursive: true }); this.g('update-ref', ref, sha);
+    inDir(dir, 'init', '-q'); inDir(dir, 'fetch', '-q', '--depth', '1', '--no-tags', this.dir, ref); inDir(dir, 'checkout', '-q', '--detach', 'FETCH_HEAD'); rmSync(path.join(dir, '.git/FETCH_HEAD'), { force: true }); this.g('update-ref', '-d', ref); writeFileSync(mark, sha); return 'made';
   }
   /** Takes the files on the card and nothing else. when: the moment the card was dealt, so that the same files always give the same commit. */
   take(dir, start, base, allowed, message, when = '') {

@@ -1,5 +1,5 @@
 // THROWAWAY. Random test of the card rules: crews of 1 to 6 chats, in most runs on two PCs of which the second drops out of the network now and then, and no rescue unless the board really asks for it.
-import { rmSync } from 'node:fs'; import { Engine, FakeRepo, clash, CFG } from '../engine.ts';
+import { rmSync } from 'node:fs'; import { Engine, FakeRepo, clash, CFG } from '../engine.ts'; import { temp } from '../os.mjs';
 const rng = (s: number) => () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const stats: Record<string, number> = {}; const bump = (k: string, n = 1) => (stats[k] = (stats[k] ?? 0) + n); const OPEN = new Set(['working', 'review', 'merging']);
 function check(e: Engine, repo: FakeRepo, green: Set<string>, shas: Set<string>) {
@@ -16,7 +16,7 @@ function check(e: Engine, repo: FakeRepo, green: Set<string>, shas: Set<string>)
   for (const s of shas) if (!e.one('select 1 x from tries where sha=? union select 1 from saved where sha=?', s, s)) throw new Error(`I9 work ${s} is nowhere on record`);
 }
 export function runOne(seed: number, steps: number) {
-  const r = rng(seed), pick = <T,>(a: T[]): T => a[Math.floor(r() * a.length)]!; const file = `/tmp/r2-${process.pid}-${seed}.db`; const wipe = () => { for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true }); }; wipe();
+  const r = rng(seed), pick = <T,>(a: T[]): T => a[Math.floor(r() * a.length)]!; const file = `${temp()}/r2-${process.pid}-${seed}.db`; const wipe = () => { for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true }); }; wipe();
   let e = new Engine(file); const repo = new FakeRepo(), green = new Set<string>(), shas = new Set<string>(); let now = 1000; e.tick(now);
   const dirs = ['src', 'src/ui', 'src/api', 'docs', 'Src/UI/panel'], files = ['a.ts', 'b.ts', 'C.ts', 'index.ts', 'x/y.ts']; const one = () => `${pick(dirs)}/${pick(files)}`, path = () => (r() < 0.2 ? pick(dirs) + '/' : one());
   const N = 5 + Math.floor(r() * 16), W = 1 + Math.floor(r() * 6); for (let i = 0; i < N; i++) { const w = Array.from({ length: 1 + Math.floor(r() * 3) }, path); const s = r() < 0.35 ? [path()].filter((p) => !w.some((q) => clash(q, p))) : []; e.addCard(`c${i}`, w, i > 0 && r() < 0.4 ? [`c${Math.floor(r() * i)}`] : [], s, i); }

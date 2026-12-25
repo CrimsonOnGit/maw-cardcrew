@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAW Cardcrew trial</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5d9de, #3a4048); --soft: light-dark(#f4f6f8, #1d2126); --mark: light-dark(#0b5cad, #7db8f5); --ask: light-dark(#fff6db, #3a3218); }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 62rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1.15rem; margin: 0 0 .5rem; } h3 { font-size: 1rem; margin: 1rem 0 .3rem; }
+  section { border: 1px solid var(--line); border-radius: 8px; padding: 1rem; margin: 1rem 0; } section.ask { background: var(--ask); }
+  button { font: inherit; padding: .35rem .8rem; border-radius: 6px; border: 1px solid var(--line); background: var(--soft); color: inherit; cursor: pointer; } button.main { background: var(--mark); color: light-dark(#fff, #10151b); border-color: var(--mark); } button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+  textarea { font: inherit; width: 100%; min-height: 4.5rem; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  code, .line { font-family: ui-monospace, Consolas, monospace; font-size: .92em; } .line { display: block; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: .6rem; overflow-wrap: anywhere; margin: .4rem 0; }
+  table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; } .wide { overflow-x: auto; }
+  ul { margin: .3rem 0; padding-left: 1.3rem; } .quiet { opacity: .75; } .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .5rem 0; } details { margin: .5rem 0; } summary { cursor: pointer; }
+  dialog { width: min(40rem, 94vw); border: 1px solid var(--line); border-radius: 8px; } dialog label { display: block; margin: .6rem 0; } #off { background: #a40000; color: #fff; padding: .5rem 1rem; border-radius: 6px; } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>MAW Cardcrew, trial version</h1>
+<p class="quiet" id="where"></p>
+<p id="off" role="alert" hidden></p>
+<p id="said" role="status" aria-live="polite"></p>
+
+<section class="ask" id="needs-box"><h2 id="needs-title">Needs you</h2><div id="needs"></div></section>
+
+<section id="plan-box" class="ask" hidden>
+  <h2>The plan</h2><div id="plan"></div>
+  <label>If something should be different, write it here:<textarea id="plan-text"></textarea></label>
+  <div class="row"><button class="main" id="approve">Approve</button><button id="send-back">Send back</button></div>
+</section>
+
+<section id="stage-box" class="ask" hidden>
+  <h2 id="stage-title"></h2><p id="stage-say"></p>
+  <label>What should change first? (may stay empty)<textarea id="stage-text"></textarea></label>
+  <div class="row"><button class="main" id="stage">Plan the next stage</button></div>
+</section>
+
+<section><h2>Features</h2><div id="features"></div></section>
+<section id="later-box" hidden><h2>What comes later</h2><div id="later"></div></section>
+
+<section>
+  <h2>What do you want built?</h2>
+  <label>Write what you want to see at the end. Your planner chat turns it into cards. For something small, one chat alone is faster.<textarea id="goal"></textarea></label>
+  <div class="row"><label><input type="checkbox" id="proto" checked> Show me a prototype first</label></div>
+  <button class="main" id="request">Make a plan</button>
+</section>
+
+<section>
+  <h2>Lines to paste</h2>
+  <p>Open every chat <strong>in the project folder</strong>, then paste.</p>
+  <h3>Your planner: one, in your strongest chat</h3><code class="line" id="line-planner"></code><button id="copy-planner">Copy the planner line</button>
+  <h3>Your crew: the same line in two or three other chats</h3><code class="line" id="line-crew"></code><button id="copy-crew">Copy the crew line</button>
+  <p class="quiet">Paste a line only once into each chat. To wake a chat, write <strong>continue</strong> in it.</p>
+</section>
+
+<section><h2>Cards</h2><div class="wide" id="cards"></div></section>
+<section><h2>Chats</h2><div class="wide" id="chats"></div></section>
+
+<section>
+  <h2>What this trial version cannot do</h2>
+  <ul>
+    <li><strong>Install packages.</strong> Choose a goal that needs none.</li>
+    <li><strong>Repair a broken main version.</strong> If the project's own check fails, cards keep coming back.</li>
+    <li><strong>Take a card back.</strong> A silent chat loses its card by itself after 20 minutes, and its work is kept.</li>
+    <li><strong>Let you review.</strong> You need at least two crew chats, because nobody reviews their own card.</li>
+  </ul>
+  <p class="quiet">Trying a feature runs code that chats wrote. Every chat sends what it reads to its AI provider.</p>
+</section>
+
+<dialog id="broken-box" aria-labelledby="broken-title">
+  <h2 id="broken-title"></h2>
+  <label>What did you do?<textarea id="did"></textarea></label><label>What did you expect?<textarea id="expected"></textarea></label><label>What happened?<textarea id="happened"></textarea></label>
+  <div class="row"><button class="main" id="broken-send">Send</button><button id="broken-close">Cancel</button></div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+/** Builds an element. Text always goes in as text, never as HTML, because chats wrote it. */
+const h = (tag, more, ...kids) => { const x = document.createElement(tag); if (more && (more.nodeType || typeof more !== 'object')) { kids.unshift(more); more = null; } for (const [k, v] of Object.entries(more ?? {})) k === 'click' ? x.addEventListener('click', v) : k in x ? (x[k] = v) : x.setAttribute(k, v); x.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== '')); return x; };
+const list = (a) => h('ul', a.map((x) => h('li', x)));
+const say = (t) => { $('said').textContent = t; };
+const post = async (what, body = {}) => { const r = await fetch('/' + what, { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); return r.json(); };
+/** One press, one action. */
+const press = async (button, what, body, done) => { button.disabled = true; try { const r = await post(what, body); if (r && r.ok === false) say(`That did not work: ${r.problems?.join(' ') ?? 'it is not possible right now.'}`); else { say(done); return true; } } catch (e) { say(`That did not work: ${e.message.slice(0, 300)}`); } finally { button.disabled = false; look(); } return false; };
+const copy = (id, name) => async () => { try { await navigator.clipboard.writeText($(id).textContent); say(`${name} copied.`); } catch { const s = getSelection(); s.selectAllChildren($(id)); say('Press Ctrl+C to copy the marked line.'); } };
+const shown = {}; const draw = (id, data, make) => { const k = JSON.stringify(data); if (shown[id] === k) return; shown[id] = k; $(id).replaceChildren(...[make()].flat().filter(Boolean)); };
+const ago = (s) => (s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`);
+const STATE = { ready: 'ready', working: 'in work', review: 'review', merging: 'merge line', done: 'done', stopped: 'stopped, the planner decides' };
+const FEAT = { building: 'being built', try: 'ready to try', works: 'works', broken: 'does not work, being repaired' };
+let now = null, trying = '', stageGoal = null;
+
+const needs = (p) => { const a = p.asks, n = []; if (p.plan) n.push('A plan waits for your answer, below.');
+  for (const f of p.features) if (f.state === 'try') n.push(`Try the feature "${f.title}" and say whether it works.`);
+  if (stageGoal) n.push('You can plan the next stage, below.');
+  if (a.wake.length) n.push(`These chats have something to do: ${a.wake.map((w) => w.split('-')[0]).join(', ')}. Open them and write: continue`);
+  if (a.planner) n.push(`${p.planBack ? `The planner gave the job back: "${p.planBack}" ` : ''}There is something to plan, but no planner chat. Paste the planner line into your strongest chat.`);
+  if (a.reviewer.length) n.push(`Nobody may review ${a.reviewer.join(', ')}, because nobody reviews their own card. Add one more crew chat.`);
+  if (a.chats) n.push('There is work, but no chat that may take it. Paste the crew line into one more chat.');
+  if (a.slow.length) n.push(`One chat has had ${a.slow.join(', ')} for more than 2 hours. Have a look at it.`);
+  if (p.folder.behind) n.push(`Your project folder is behind: ${p.folder.files?.length ? `it has changes that are not committed (${p.folder.files.slice(0, 5).join(', ')}). Undo or commit them.` : p.folder.why || 'something blocks the update, perhaps an open program or a commit of your own.'}`);
+  for (const o of p.owner) n.push(`Only you can do this: ${o}`); return n; };
+
+const plan = (p) => { const x = p.plan; return [
+  h('p', `${x.cards.length} ${x.cards.length === 1 ? 'card' : 'cards'}, ${x.side} can run side by side.`),
+  x.warnings.length ? [h('h3', 'Worth a look'), list(x.warnings)] : null,
+  x.wanted.length ? [h('h3', 'Files that several cards change'), list(x.wanted.map((w) => `${w.file}: ${w.change.length} cards (${w.change.join(', ')})${w.answer?.split ? `; ${w.answer.split} splits it first` : w.answer?.why ? `; ${w.answer.why}` : ''}`))] : null,
+  x.changes?.length ? h('p', `It changes finished features: ${x.changes.join(', ')}`) : null,
+  h('h3', 'What you can try afterwards'), list(x.features.map((f) => `${f.title}: ${f.try?.say ?? ''}`)),
+  x.later?.length ? [h('h3', 'What comes later'), list(x.later)] : null, x.owner?.length ? [h('h3', 'What only you can do'), list(x.owner)] : null,
+  h('h3', 'Cards'), x.cards.map((c) => h('details', h('summary', `${c.id} ${c.title}`), h('p', c.goal), h('p', { className: 'quiet' }, `Good for: ${c.context}`), c.bug ? list([`To see the bug: ${c.bug.steps}`, `Should happen: ${c.bug.expected}`, `Happens: ${c.bug.actual}`, `Cause (${c.bug.cause_is}): ${c.bug.cause}`]) : null, h('p', `Changes: ${c.change.join(', ')}`), c.rely_on?.length ? h('p', `Uses: ${c.rely_on.join(', ')}`) : null, c.after?.length ? h('p', `Waits for: ${c.after.join(', ')}`) : null, c.why ? h('p', `Why so large: ${c.why}`) : null, h('p', 'Done when:'), list(c.done_when))),
+  h('h3', 'Commands that will run on this PC'), h('ul', [...new Set([x.check, ...x.cards.flatMap((c) => [c.check, c.proof?.run])].filter(Boolean))].map((c) => h('li', h('code', c)))) ].flat().filter(Boolean); };
+
+const features = (p) => p.features.length ? p.features.map((f) => h('div', h('h3', `${f.title}: ${FEAT[f.state] ?? 'planned'}`), h('p', f.say), f.run ? h('p', 'Command, in the project folder: ', h('code', f.run)) : null, f.notYet.length ? [h('p', 'Not used yet:'), list(f.notYet)] : null,
+  f.state === 'try' || f.state === 'works' ? h('div', { className: 'row' }, f.state === 'try' ? h('button', { className: 'main', click: (e) => press(e.target, 'works', { id: f.id }, `Noted: "${f.title}" works.`) }, 'Works') : null, h('button', { click: () => { trying = f.id; $('broken-title').textContent = `"${f.title}" does not work`; $('broken-box').showModal(); } }, "Doesn't work")) : null)) : h('p', { className: 'quiet' }, 'None yet.');
+
+const later = (p) => p.goals.filter((g) => g.later.length).map((g) => h('div', h('p', { className: 'quiet' }, g.text.slice(0, 160)), h('ul', g.later.map((l, i) => h('li', l + ' ', h('button', { disabled: g.planning, title: `Take off: ${l}`, 'aria-label': `Take off: ${l}`, click: (e) => press(e.target, 'enough', { goal: g.id, line: i }, `Taken off: ${l}`) }, '✕')))), h('button', { disabled: g.planning, click: (e) => { if (confirm('End this goal here and forget everything on this list?')) press(e.target, 'enough', { goal: g.id }, 'The goal is finished.'); } }, 'That is enough'), g.planning ? h('p', { className: 'quiet' }, 'This stage is being planned right now.') : null));
+
+const cards = (p) => p.cards.length ? h('table', h('tr', ['Card', 'What', 'Where it is', 'Chat', 'Tries'].map((x) => h('th', x))), p.cards.map((c) => h('tr', h('td', c.id), h('td', c.title), h('td', c.state === 'ready' && c.after.length ? `waits for ${c.after.join(', ')}` : STATE[c.state] ?? c.state), h('td', c.who), h('td', String(c.try || ''))))) : h('p', { className: 'quiet' }, 'None yet.');
+const chats = (p) => p.chats.length ? h('table', h('tr', ['Chat', 'Role', 'Now', 'Card', 'Last command', ''].map((x) => h('th', x))), p.chats.map((c) => h('tr', h('td', c.name), h('td', c.role), h('td', c.word + (p.asks.wake.includes(c.id) ? ' (wake it: write "continue")' : '')), h('td', c.card), h('td', ago(c.ago)), h('td', c.word === 'quiet' || c.word === 'parked' ? h('button', { click: (e) => press(e.target, 'leave', { id: c.id }, `${c.name} is marked as gone. If it asks again, it is back.`) }, "It's gone") : null)))) : h('p', { className: 'quiet' }, 'None yet. Paste a line into a chat.');
+
+const show = (p) => { now = p; $('where').textContent = `${p.project}${p.check ? `, tested with: ${p.check}` : ''}`; $('off').hidden = true;
+  const ready = p.goals.find((g) => p.asks.stages.includes(g.id)), first = p.goals.find((g) => p.asks.tryIt.includes(g.id)); stageGoal = (ready ?? first)?.id ?? null; $('stage-box').hidden = !stageGoal;
+  if (stageGoal) { $('stage-title').textContent = first && !ready ? 'The prototype is ready' : 'The next stage can be planned'; $('stage-say').textContent = first && !ready ? 'Try its features first. If you want to go on without trying, you can plan the next stage at once.' : `Next: ${ready.later[0]}`; $('stage').textContent = first && !ready ? 'Go on without trying' : 'Plan the next stage'; }
+  const n = needs(p); draw('needs', n, () => n.length ? list(n) : h('p', 'Nothing right now.')); $('needs-title').textContent = n.length ? `Needs you (${n.length})` : 'Needs you'; $('needs-box').classList.toggle('ask', n.length > 0); document.title = `${n.length ? `(${n.length}) ` : ''}MAW Cardcrew trial`;
+  $('plan-box').hidden = !p.plan; if (p.plan) draw('plan', p.plan, () => plan(p)); draw('features', p.features, () => features(p)); $('later-box').hidden = !p.goals.some((g) => g.later.length); draw('later', p.goals, () => later(p)); draw('cards', p.cards, () => cards(p)); draw('chats', [p.chats.map((c) => ({ ...c, ago: ago(c.ago), sign: 0 })), p.asks.wake], () => chats(p));
+  const tail = 'in the terminal, then do exactly what it tells you until it says you are done.'; $('line-planner').textContent = `Plan for my crew: run \`./.cardcrew/crew join ${p.codes.planner}\` ${tail}`; $('line-crew').textContent = `Join my crew: run \`./.cardcrew/crew join ${p.codes.crew}\` ${tail}`; };
+let last = Date.now(), busy = false; const look = async () => { if (busy) return; busy = true; try { show(await post('all')); last = Date.now(); } catch { $('off').hidden = false; $('off').textContent = `Offline since ${new Date(last).toLocaleTimeString()}. Is the black window still open? What you see may be old.`; } finally { busy = false; } };
+
+$('request').onclick = async (e) => { const text = $('goal').value.trim(); if (!text) return say('Write your goal first.'); if (await press(e.target, 'request', { text, proto: $('proto').checked }, 'Your goal is with the planner. If you have none yet, paste the planner line into a chat.')) $('goal').value = ''; };
+$('approve').onclick = (e) => press(e.target, 'approve', {}, 'Approved. The crew can start.');
+$('send-back').onclick = async (e) => { const text = $('plan-text').value.trim(); if (!text) return say('Write what should be different first.'); if (await press(e.target, 'answer', { text }, 'Sent back to the planner.')) $('plan-text').value = ''; };
+$('stage').onclick = async (e) => { if (await press(e.target, 'stage', { goal: stageGoal, text: $('stage-text').value.trim() }, 'The planner gets the next stage.')) $('stage-text').value = ''; };
+$('broken-send').onclick = async (e) => { e.preventDefault(); const b = { id: trying, did: $('did').value.trim(), expected: $('expected').value.trim(), happened: $('happened').value.trim() }; if (!b.did || !b.expected || !b.happened) return alert('Please answer all three questions. The planner looks for the cause with them.'); if (await press(e.target, 'broken', b, 'The planner looks for the cause.')) { for (const k of ['did', 'expected', 'happened']) $(k).value = ''; $('broken-box').close(); } };
+$('broken-close').onclick = () => $('broken-box').close(); $('copy-planner').onclick = copy('line-planner', 'Planner line'); $('copy-crew').onclick = copy('line-crew', 'Crew line');
+look(); setInterval(look, 2000);
+</script>
+</body>
+</html>

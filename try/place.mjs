@@ -1,10 +1,10 @@
 // THROWAWAY SPIKE. Everything that touches files where chats work. The same class runs on the main PC and in the helper on the second PC.
-import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync, readdirSync, rmSync, chmodSync, appendFileSync } from 'node:fs'; import path from 'node:path'; import { inDir, inside } from './vault.mjs'; const short = (n) => String(n).split('-')[0];
+import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync, readdirSync, rmSync, chmodSync, appendFileSync } from 'node:fs'; import path from 'node:path'; import { inDir, inside, settings } from './vault.mjs'; import { slash } from './os.mjs'; const short = (n) => String(n).split('-')[0];
 export class Place {
-  constructor(root, vault, store) { this.root = root; this.vault = vault; this.cc = path.join(root, '.cardcrew'); this.store = store; this.jobs = existsSync(store) ? JSON.parse(readFileSync(store, 'utf8')) : {}; /* one record for every card folder of a chat, by card and try; `now` names the current one of each chat */ this.jobs.now ??= {}; this.jobs.all ??= {}; }
+  constructor(root, vault, store) { this.root = root; settings(root); this.vault = vault; this.cc = path.join(root, '.cardcrew'); this.store = store; this.jobs = existsSync(store) ? JSON.parse(readFileSync(store, 'utf8')) : {}; /* one record for every card folder of a chat, by card and try; `now` names the current one of each chat */ this.jobs.now ??= {}; this.jobs.all ??= {}; }
   save_() { writeFileSync(this.store, JSON.stringify(this.jobs)); }
   /** Hidden from git, fenced off from the project around it, with the launcher inside. */
-  prepare(node, tool, port) { mkdirSync(path.join(this.cc, 'notes'), { recursive: true }); mkdirSync(path.join(this.cc, 'work'), { recursive: true }); writeFileSync(path.join(this.cc, '.gitignore'), '*\n'); writeFileSync(path.join(this.cc, '.git'), 'gitdir: /nonexistent\n'); writeFileSync(path.join(this.cc, 'crew'), `#!/bin/sh\nexec "${node}" "${tool}" "$@"\n`); chmodSync(path.join(this.cc, 'crew'), 0o755); writeFileSync(path.join(this.cc, 'where.json'), JSON.stringify({ root: this.root, port })); }
+  prepare(node, tool, port) { mkdirSync(path.join(this.cc, 'notes'), { recursive: true }); mkdirSync(path.join(this.cc, 'work'), { recursive: true }); writeFileSync(path.join(this.cc, '.gitignore'), '*\n'); writeFileSync(path.join(this.cc, '.git'), 'gitdir: /nonexistent\n'); writeFileSync(path.join(this.cc, 'crew'), `#!/bin/sh\nexec "${slash(node)}" "${slash(tool)}" "$@"\n`); writeFileSync(path.join(this.cc, 'crew.cmd'), `@"${node}" "${tool}" %*\r\n`); chmodSync(path.join(this.cc, 'crew'), 0o755); writeFileSync(path.join(this.cc, 'where.json'), JSON.stringify({ root: this.root, port })); }
   note(name) { return path.join(this.cc, 'notes', `${short(name)}.md`); } planFile(name) { return path.join(this.cc, 'notes', `${short(name)}-plan.json`); }
   dir(card, t, review = false) { return path.join(this.cc, 'work', `${card}-${t}${review ? '-review' : ''}`); }
   read(f) { return existsSync(f) ? readFileSync(f, 'utf8') : ''; }
@@ -23,7 +23,7 @@ export class Place {
     if (r.joined) writeFileSync(this.note(r.joined), '');
     if (r.open) {
       const o = r.open, id = `${o.kind}:${o.card}:${o.try}`; const known = this.jobs.now[name] === id;
-      if (o.kind === 'work') { const d = this.dir(o.card, o.try); if (this.vault.folder(d, o.start) === 'made') { mkdirSync(path.join(d, '.cardcrew'), { recursive: true }); for (const f of ['crew', 'where.json']) writeFileSync(path.join(d, '.cardcrew', f), readFileSync(path.join(this.cc, f)), { mode: 0o755 }); appendFileSync(path.join(d, '.git/info/exclude'), '\n.cardcrew/\n'); } }
+      if (o.kind === 'work') { const d = this.dir(o.card, o.try); if (this.vault.folder(d, o.start) === 'made') { mkdirSync(path.join(d, '.cardcrew'), { recursive: true }); for (const f of ['crew', 'crew.cmd', 'where.json']) writeFileSync(path.join(d, '.cardcrew', f), readFileSync(path.join(this.cc, f)), { mode: 0o755 }); appendFileSync(path.join(d, '.git/info/exclude'), '\n.cardcrew/\n'); } }
       if (o.kind === 'review') this.vault.folder(this.dir(o.card, o.try, true), o.sha);
       if (!known) { this.jobs.all[id] = { ...o, name, at: Date.now() }; this.jobs.now[name] = id; writeFileSync(this.note(name), o.form ? o.form + '\n' : ''); if (o.planText) writeFileSync(this.planFile(name), o.planText); }
     } else if (r.idle) delete this.jobs.now[name];
@@ -43,8 +43,8 @@ export class Place {
 /** The small server that `crew` talks to, on either PC. ask(cmd, name, args) reaches the coordinator: directly on the main PC, over the link on the second. */
 export function local(http, port, place, ask) {
   const turn = new Map(); // commands of one chat are answered one after the other
-  return new Promise((ok) => { const s = http.createServer((q, r) => { let b = ''; const off = new AbortController(); r.on('close', () => { if (!r.writableEnded) off.abort(); }); q.on('data', (d) => (b += d)); q.on('end', () => {
-    const { cmd, name = '', rest = [], seen = 0 } = b ? JSON.parse(b) : {}; const run = async () => { const extra = name ? place.before(cmd, name) : {}; if (off.signal.aborted) return { text: '' }; const x = await ask(cmd, name, { rest, seen, ...extra }, off.signal); place.after(x.joined ?? name, x); return { text: x.text.replaceAll('{{PROJECT}}', place.root), no: x.no }; };
+  return new Promise((ok) => { const s = http.createServer((q, r) => { if (q.headers.origin || q.headers.host !== `127.0.0.1:${port}`) { r.statusCode = 403; return r.end('not allowed'); } /* a web page may not speak for a chat */ let b = ''; const off = new AbortController(); r.on('close', () => { if (!r.writableEnded) off.abort(); }); q.on('data', (d) => (b += d)); q.on('end', () => {
+    const { cmd, name = '', rest = [], seen = 0 } = b ? JSON.parse(b) : {}; const run = async () => { const extra = name ? place.before(cmd, name) : {}; if (off.signal.aborted) return { text: '' }; const x = await ask(cmd, name, { rest, seen, ...extra }, off.signal); place.after(x.joined ?? name, x); return { text: x.text.replaceAll('{{PROJECT}}', slash(place.root)), no: x.no }; };
     const p = (turn.get(name) ?? Promise.resolve()).then(run).catch((e) => ({ error: e })); turn.set(name, p); p.then((t) => { if (t?.error) { r.statusCode = 503; r.end(String(t.error.message)); } else { if (t.no) r.setHeader('x-no', t.no); r.end(t.text); } });
   }); }); s.listen(port, '127.0.0.1', () => ok(s)); });
 }
