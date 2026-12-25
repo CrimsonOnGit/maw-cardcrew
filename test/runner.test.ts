@@ -453,10 +453,13 @@ describe('many checks', { concurrency: 4, timeout: 40_000 }, () => {
       async (b) => {
         const port = await freePort(),
           other = path.join(path.dirname(b.dir), 'other');
-        await put(other, { 'serve.cjs': await readFile(path.join(b.dir, 'serve.cjs'), 'utf8') });
+        // Whoever gets the port keeps it until the other one has met it, however late that one starts.
+        const meet = `const net = require('net'), port = +process.argv[2];
+          net.createServer(() => process.exit()).on('error', () => net.connect(port, '127.0.0.1', () => process.exit(1))).listen(port, '127.0.0.1');`;
+        for (const dir of [b.dir, other]) await put(dir, { 'meet.cjs': meet });
         equal(await b.runner.sideBySide('echo fine', [b.dir, other], LONG), true);
         equal(b.runner.atOnce, 4);
-        equal(await b.runner.sideBySide(`node serve.cjs ${port}`, [b.dir, other], LONG), false);
+        equal(await b.runner.sideBySide(`node meet.cjs ${port}`, [b.dir, other], LONG), false);
         equal(b.runner.atOnce, 1);
         equal(b.runner.state('side by side 0'), undefined);
         equal(await b.runner.sideBySide('echo x > ran', [b.dir, other], LONG), true);

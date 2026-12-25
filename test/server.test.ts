@@ -291,7 +291,9 @@ test(
     equal(await send(house, '/o/note', owner, { 'content-length': String(40 << 20) }, 0), 413, 'refused before it is sent');
     equal(await send(house, '/v1/next', chat.key, { 'content-length': '200000' }, 0), 413);
     equal(await send(house, '/o/note', owner, {}, 1000), 200);
-    equal(await send(house, '/o/note', owner, {}, 40 << 20), 'cut', 'it did not say how much would come');
+    // It did not say how much would come. The server says no and hangs up at once: the sender hears whichever is faster.
+    const refused = await send(house, '/o/note', owner, {}, 40 << 20);
+    ok(refused === 413 || refused === 'cut', `it was answered with ${refused}`);
     equal(house.did.length, 2);
   }),
 );
