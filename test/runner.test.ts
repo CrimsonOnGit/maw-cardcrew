@@ -174,6 +174,20 @@ describe('one check', { concurrency: 4, timeout: 40_000 }, () => {
     ),
   );
   test(
+    'places of its own come before those that the owner has set',
+    withBench(
+      async (b) => {
+        process.env.PLACES = 'mine';
+        const print = "node -p 'JSON.stringify([process.env.PLACES, process.env.OTHERS])'";
+        b.run('a', print, { places: { PLACES: 'first', OTHERS: 'alone' } });
+        b.run('b', print);
+        deepEqual(JSON.parse((await b.over('a')).output), [`first${path.delimiter}mine`, 'alone']);
+        deepEqual(JSON.parse((await b.over('b')).output), ['mine', null]);
+      },
+      { variables: ['PLACES'] },
+    ),
+  );
+  test(
     'the end of a very long output is kept, and nobody else has to wait meanwhile',
     withBench(async (b) => {
       let longest = 0,

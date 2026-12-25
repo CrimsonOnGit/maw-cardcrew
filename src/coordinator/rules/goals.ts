@@ -2,7 +2,7 @@
 import { LIMITS } from '../times.ts';
 import type { Db } from '../db.ts';
 import { no, type About, type FeatureRow, type RequestRow, type Result } from '../rows.ts';
-import { hasDeclined, UNFINISHED, workLeft } from './cards.ts';
+import { hasDeclined, letGo, UNFINISHED, workLeft } from './cards.ts';
 import { known } from './crew.ts';
 import { failsAgain, ownerTried } from './features.ts';
 
@@ -30,10 +30,13 @@ export function report(db: Db, text: string, pictures: string[], feature: string
   return { ok: true };
 }
 
-/** The owner has changed what a planner could not plan, so every planner may be asked again. */
+/** The owner has changed the words. A plan for the old ones is worth nothing any more, whether it is being written or waits for an answer. And every planner may be asked again. */
 export function changeRequest(db: Db, id: number, text: string): Result {
   if (!db.run("update requests set text = ? where id = ? and state = 'open'", text, id)) return no('NOT_OPEN');
-  db.run("delete from declined where card = ? and kind = 'plan'", `PLAN:request:${id}`);
+  const about = `request:${id}`;
+  db.run("delete from declined where card = ? and kind = 'plan'", `PLAN:${about}`);
+  db.run("delete from jobs where kind = 'plan' and about = ?", about);
+  if (db.run("update plans set state = 'sent back' where state = 'waiting' and about = ?", about)) letGo(db);
   return { ok: true };
 }
 export function dropRequest(db: Db, id: number): Result {

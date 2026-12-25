@@ -1,36 +1,16 @@
-// The way of a card: hand-in, check, one more file, back to the deck. And the clock that takes silent jobs back.
+// The way of a card: signs of work, hand-in, check, one more file, and back to the deck.
 import { badPath, covers, fold, foldedClash, isProtected, unstorable } from '../../shared/paths.ts';
 import { LIMITS, TIMES } from '../times.ts';
 import type { Db } from '../db.ts';
 import type { Package } from '../packages.ts';
-import { no, UNKNOWN, type CardRow, type JobRow, type Result } from '../rows.ts';
-import {
-  behindClick,
-  cardOf,
-  decline,
-  dropOwn,
-  isFree,
-  lock,
-  locksNow,
-  allPaths,
-  pathsOf,
-  putBack,
-  save,
-  stopCard,
-  touch,
-  untouch,
-  waitingCards,
-} from './cards.ts';
-import { notLazy, tell, untell } from './crew.ts';
+import { no, type CardRow, type JobRow, type Result } from '../rows.ts';
+import { behindClick, cardOf, decline, isFree, lock, locksNow, allPaths, pathsOf, putBack, save, stopCard, touch, untouch, waitingCards } from './cards.ts';
+import { isRemoved, notLazy, tell, untell } from './crew.ts';
 import { endTest } from './features.ts';
+import { handedIn, jobOf, keepLate, workOf } from './lost.ts';
 import { bodyOf, waitingPlan } from './plans.ts';
 import { noteReview } from './review.ts';
 
-const workOf = (db: Db, chat: string, card: string, round: number): JobRow | undefined =>
-  db.one<JobRow>("select * from jobs where chat = ? and card = ? and try = ? and kind = 'work'", chat, card, round);
-/** what: the card, the feature, or what a planning job is about. */
-export const jobOf = (db: Db, chat: string, what: string, round: number): JobRow | undefined =>
-  db.one<JobRow>("select * from jobs where chat = ? and try = ? and (card = ? or (card = '' and about = ?))", chat, round, what, what);
 const seen = (db: Db, chat: string, now: number): void => void db.run('update chats set seen = max(seen, ?) where id = ?', now, chat);
 
 /** A changed file, a command or a running check. The last sign of work only ever moves forward, whatever the clock of another PC says. */
@@ -39,46 +19,6 @@ export function sign(db: Db, chat: string, what: string, round: number, age: num
   if (!job) return no('STALE');
   db.run('update jobs set last_sign = max(last_sign, ?) where id = ?', now - age, job.id);
   seen(db, chat, now - age);
-  return { ok: true };
-}
-
-// ---- silent chats ----
-export const overdue = (db: Db, now: number): JobRow[] => db.all<JobRow>('select * from jobs where checking = 0 and last_sign < ?', now - TIMES.quiet);
-
-/**
- * Takes a job back from a silent chat, unless a sign of work came in meanwhile. The coordinator saves the files first.
- * saved: the commit, null if nothing was changed, or UNKNOWN if the PC of the chat is away.
- */
-export function reclaim(db: Db, chat: string, what: string, round: number, saved: string | null, now: number): Result {
-  const job = jobOf(db, chat, what, round);
-  if (!job || job.checking || job.last_sign >= now - TIMES.quiet) return no('CAME_BACK');
-  const unknown = saved === UNKNOWN,
-    sha = unknown ? null : saved;
-  if (!saved) db.run('update chats set lost_jobs = lost_jobs + 1 where id = ?', chat);
-  else if (!unknown) notLazy(db, chat);
-  db.event(now, 'job.silent', job.card, chat, job.kind);
-  if (job.kind === 'test') endTest(db, job, '', now);
-  else if (job.kind !== 'work') db.run('delete from jobs where id = ?', job.id);
-  else {
-    if (sha) save(db, job.card, round, chat, sha, 'silent', now);
-    else if (!unknown) untouch(db, job.card, chat);
-    tell(db, chat, { what: 'late', card: job.card, try: round });
-    putBack(db, job.card, 'silent', sha, false, now);
-  }
-  return { ok: true };
-}
-
-/** The other PC is back and sends what lay in a card folder whose try has ended meanwhile. null: nothing was changed there. */
-export function saveLate(db: Db, chat: string, card: string, round: number, sha: string | null, now: number): Result {
-  if (!cardOf(db, card) || workOf(db, chat, card, round)) return no('NOT_OPEN');
-  if (!sha) {
-    untouch(db, card, chat);
-    return { ok: true, note: 'nothing' };
-  }
-  if (!db.has('select 1 from saved where sha = ? union select 1 from tries where sha = ?', sha, sha)) save(db, card, round, chat, sha, 'other PC', now);
-  touch(db, card, chat);
-  db.run("update cards set resume_sha = ? where id = ? and state = 'ready' and held = 0 and try = ?", sha, card, round);
-  db.event(now, 'work.saved_late', card, chat);
   return { ok: true };
 }
 
@@ -120,20 +60,16 @@ function mayHaveItBack(db: Db, card: CardRow, chat: string, round: number, untou
     untouched &&
     (!db.number('broken') || !!card.repair) &&
     !db.has('select 1 from jobs where chat = ?', chat) &&
+    !isRemoved(db, chat) &&
     !waitingCards(db).has(card.id) &&
     isFree(card.id, pathsOf(db, card.id), locksNow(db))
   );
 }
 
-/** Refused, but kept. The chat did work on this card, so it can never review it. */
+/** Refused, but kept. */
 function tooLate(db: Db, card: string, round: number, chat: string, sha: string, now: number): Result {
   untell(db, chat, 'late', card, round); // it hears that now, as the answer to its command
-  if (cardOf(db, card)) {
-    if (!db.has('select 1 from saved where sha = ?', sha)) save(db, card, round, chat, sha, 'too late', now);
-    touch(db, card, chat);
-    db.run("delete from jobs where card = ? and chat = ? and kind = 'review'", card, chat);
-    db.run("update cards set resume_sha = ? where id = ? and state = 'ready' and try = ?", sha, card, round);
-  }
+  keepLate(db, card, round, chat, sha, 'too late', now);
   return no('STALE');
 }
 
@@ -269,6 +205,7 @@ export function need(db: Db, chat: string, id: string, round: number, path: stri
 /** saved: the chat's files, or null if it changed nothing. */
 export function giveBack(db: Db, chat: string, what: string, round: number, text: string, saved: string | null, now: number): Result {
   const job = jobOf(db, chat, what, round);
+  if (!job && saved) keepLate(db, what, round, chat, saved, 'given back too late', now);
   if (!job) return no('STALE');
   if (job.kind === 'test') {
     endTest(db, job, text, now);
@@ -287,32 +224,12 @@ export function giveBack(db: Db, chat: string, what: string, round: number, text
     db.run('delete from jobs where id = ?', job.id);
     return { ok: true };
   }
-  if (saved) save(db, job.card, round, chat, saved, 'given back', now);
+  const newest = saved ?? handedIn(job);
+  if (newest) save(db, job.card, round, chat, newest, 'given back', now);
   else untouch(db, job.card, chat);
   notLazy(db, chat);
-  putBack(db, job.card, 'given back', saved, false, now);
+  putBack(db, job.card, 'given back', newest, false, now);
   const chats = db.count("select count(distinct chat) from declined where card = ? and kind = 'work'", job.card);
   if (job.refused || chats >= LIMITS.givenBack) stopCard(db, job.card, 'given back', now);
   return { ok: true };
-}
-
-/** The card is taken from whoever has it, with the work saved. saved: a newer commit of the chat's files, if there is one. */
-export function takeAway(db: Db, card: CardRow, saved: string | null, why: string, now: number): boolean {
-  if (card.state === 'merging' && !db.run("delete from line where card = ? and state = 'waiting'", card.id)) return false; // it is being tested
-  if (card.own) {
-    dropOwn(db, card.id, now);
-    return true;
-  }
-  const job = db.one<JobRow>("select * from jobs where card = ? and kind = 'work'", card.id),
-    newest = saved ?? (job?.checking ? job.sha : null);
-  if (job && newest) save(db, card.id, job.try, job.chat, newest, why, now);
-  if (job) tell(db, job.chat, { what: 'late', card: card.id, try: job.try });
-  putBack(db, card.id, why, newest ?? card.sha, false, now);
-  return true;
-}
-/** The owner frees a card. Not once the merge line has started testing it. */
-export function takeBack(db: Db, id: string, saved: string | null, now: number): Result {
-  const card = cardOf(db, id);
-  if (!card || !['working', 'review', 'merging'].includes(card.state)) return no('NOT_OPEN');
-  return takeAway(db, card, saved, 'taken back', now) ? { ok: true } : no('LANDING');
 }

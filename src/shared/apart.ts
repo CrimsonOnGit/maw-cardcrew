@@ -1,0 +1,80 @@
+// Folders for tests lie inside the owner's project, so that the packages that are installed there are found. This keeps the rest of that project out.
+import { existsSync } from 'node:fs';
+import { cp, mkdir, readdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+/** npm looks further up until it finds a package.json. It must not run what the owner's says, and not install anything there. */
+export async function closeOff(root: string, dir: string): Promise<void> {
+  const own = path.join(dir, 'package.json');
+  if (existsSync(own) || !['package.json', 'node_modules'].some((name) => existsSync(path.join(root, name)))) return;
+  await writeFile(own, JSON.stringify({ private: true, description: 'Not part of the project. It keeps npm from using the package.json further up.' }) + '\n');
+}
+
+interface Link {
+  /** The name of the package. */
+  name: string;
+  /** Where the package lies in the project. */
+  place: string;
+}
+/** The packages that the project holds itself. They are installed as links, and those in the owner's folder lead to the owner's files. */
+async function ownPackages(root: string): Promise<Link[]> {
+  const modules = path.join(root, 'node_modules'),
+    project = await realpath(root),
+    found: Link[] = [];
+  const look = async (folder: string): Promise<void> => {
+    for (const entry of await readdir(path.join(modules, folder), { withFileTypes: true }).catch(() => [])) {
+      const name = folder + entry.name;
+      if (entry.isDirectory() && !folder && name.startsWith('@')) await look(`${name}/`);
+      if (!entry.isSymbolicLink()) continue;
+      const target = await realpath(path.join(modules, name)).catch(() => null);
+      if (target === null) continue;
+      const place = path.relative(project, target),
+        parts = place.split(path.sep);
+      if (!path.isAbsolute(place) && parts[0] !== '..' && !parts.includes('node_modules')) found.push({ name, place });
+    }
+  };
+  await look('');
+  return found;
+}
+
+/** Links the project's own packages to the files in this folder. What an installation has put there already stays. */
+export async function linkOwn(root: string, dir: string): Promise<void> {
+  const modules = path.join(dir, 'node_modules');
+  for (const { name, place } of await ownPackages(root)) {
+    const link = path.join(modules, name),
+      target = path.join(dir, place);
+    if (existsSync(link)) continue;
+    await mkdir(path.dirname(link), { recursive: true });
+    if (existsSync(target)) {
+      await symlink(target, link, 'junction');
+      await copyCommands(root, dir, await commandsOf(name, target));
+    } else {
+      // It is gone. This ends the search, so that the one further up is not found, and the error says why.
+      await mkdir(link);
+      await writeFile(path.join(link, 'package.json'), JSON.stringify({ name, exports: './this-package-is-no-longer-part-of-the-project.js' }) + '\n');
+    }
+  }
+}
+
+async function commandsOf(name: string, dir: string): Promise<string[]> {
+  const { bin } = await readFile(path.join(dir, 'package.json'), 'utf8').then(
+    (text) => JSON.parse(text) as { bin?: unknown },
+    () => ({ bin: undefined }),
+  );
+  const names = typeof bin === 'string' ? [name.split('/').at(-1)!] : Object.keys(bin ?? {});
+  return names.filter((command) => command && path.basename(command) === command);
+}
+/** npm finds commands in node_modules/.bin. These files name their package from where they lie, so a copy leads to the package beside it. */
+async function copyCommands(root: string, dir: string, names: string[]): Promise<void> {
+  for (const file of names.flatMap((name) => [name, `${name}.cmd`, `${name}.ps1`])) {
+    const from = path.join(root, 'node_modules', '.bin', file);
+    if (existsSync(from)) await cp(from, path.join(dir, 'node_modules', '.bin', file), { verbatimSymlinks: true });
+  }
+}
+
+/** A Python package that is installed with "pip install -e" leads to the owner's files too. What this variable names comes first. */
+export function pythonPath(dir: string): Record<string, string> {
+  if (!['pyproject.toml', 'setup.py', 'setup.cfg'].some((name) => existsSync(path.join(dir, name)))) return {};
+  const src = path.join(dir, 'src');
+  return { PYTHONPATH: existsSync(src) ? src : dir };
+}

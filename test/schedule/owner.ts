@@ -99,7 +99,20 @@ export class Owner {
       if (run.chance(0.2) && this.#wishes < 4 && run.e.planIdeas([db.count('select max(id) from ideas')], run.now).ok) this.#wishes++;
       const open = db.all<{ id: number }>("select id from requests where state = 'open'");
       if (open.length && run.chance(0.2) && run.e.dropRequest(run.pick(open).id, run.now).ok) run.count('owner dropped a request');
+      if (open.length && run.chance(0.4)) this.#otherWords(run.pick(open).id);
     }
+  }
+  #otherWords(id: number): void {
+    const run = this.#run,
+      { db } = run.e,
+      busy = db.has(
+        "select 1 from jobs where kind = 'plan' and about = ? union select 1 from plans where state = 'waiting' and about = ?",
+        `request:${id}`,
+        `request:${id}`,
+      );
+    if (!run.e.changeRequest(id, `other words ${run.number()}`, run.now).ok) return;
+    run.changed.set(id, db.count('select coalesce(max(id), 0) from plans'));
+    run.count(busy ? 'owner changed a goal while it was being planned' : 'owner changed a goal');
   }
   #takeBack(card: CardRow): void {
     const run = this.#run,

@@ -4,6 +4,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { deleted, emptied, writeWhole } from '../src/shared/disk.ts';
 import { hold, put, windows } from './repo.ts';
 
@@ -68,5 +69,22 @@ test(
       equal(await readFile(file, 'utf8'), text);
     }
     deepEqual(await readdir(path.dirname(file)), ['plan.md']);
+  }),
+);
+
+test(
+  'also if another program holds the old one for a moment',
+  { skip: !windows && 'only on Windows', timeout: 30_000 },
+  withFolder(async (dir) => {
+    await put(dir, { 'plan.md': 'one\n' });
+    const file = path.join(dir, 'plan.md'),
+      free = await hold(file),
+      written = writeWhole(file, 'two\n');
+    written.catch(() => {}); // it is looked at below
+    await sleep(300);
+    equal(existsSync(`${file}.new`), true, 'it waits');
+    await free();
+    await written;
+    equal(await readFile(file, 'utf8'), 'two\n');
   }),
 );

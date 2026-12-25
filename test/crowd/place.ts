@@ -1,7 +1,8 @@
 // What the PC of each chat remembers in these tests: its job, on the disk, so that it survives when the server is killed.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Given, Side } from '../../src/coordinator/desk.ts';
+import { writeWhole } from '../../src/shared/disk.ts';
 
 type Job = NonNullable<Given['job']>;
 
@@ -28,8 +29,7 @@ export function place(state: string, work: (job: Job) => Promise<string>): Side 
       if (job?.kind !== 'work' && job?.kind !== 'review') return;
       const next: Job = { kind: job.kind, what: job.card, try: job.try, ...(job.kind === 'review' ? { sha: job.sha } : {}) };
       jobs.set(chat, next);
-      writeFileSync(path.join(folder, `${chat}.new`), JSON.stringify(next));
-      renameSync(path.join(folder, `${chat}.new`), path.join(folder, chat));
+      await writeWhole(path.join(folder, chat), JSON.stringify(next));
     },
   };
 }

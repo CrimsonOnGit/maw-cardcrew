@@ -315,3 +315,25 @@ test('while the owner is away, a plan that would have to wait is asked about', (
   assert.match(asked(true)[0]!, /changes "check"/);
   assert.match(asked(true)[1]!, /C01 changes package\.json/);
 });
+
+test('a proof that can never fail is refused, also on a card that finishes nothing', () => {
+  const plan = (proof: Loose) => {
+    const cards = [card('C1', ['a.js'], { proof }), card('C2', ['b.js'], { after: ['C1'], proof: PROOF })];
+    return join(none, { features: [{ id: 'f', title: 'f', finish: 'C2', try: TRY }], cards, check: 'npm test' }).problems;
+  };
+  assert.deepEqual(plan(PROOF), []);
+  for (const proof of [{ run: 'node a.js' }, { run: 'node a.js', expect: ' ' }, { expect: 'ok' }, {}])
+    assert.deepEqual(plan(proof), ['C1: its "proof" needs "run" and "expect": a command, and a text that it prints only if the card works.']);
+});
+
+test('a finish card hears about its proof once, and a card from an earlier plan not at all', () => {
+  const plan = {
+    features: [{ id: 'f', title: 'f', finish: 'C1', try: TRY }],
+    cards: [card('C1', ['a.js'], { proof: { run: 'node a.js' } })],
+    check: 'npm test',
+  };
+  assert.deepEqual(join(none, plan).problems, ['C1: it finishes feature "f", so it needs "proof" with "run" and "expect".']);
+  const more = { features: [{ id: 'g', title: 'g', finish: 'C3', try: TRY }], cards: [card('C3', ['c.js'], { feature: 'g', proof: PROOF })] },
+    old = { ...plan, features: [{ ...plan.features[0]!, finish: 'C2' }], cards: [...plan.cards, card('C2', ['b.js'], { after: ['C1'], proof: PROOF })] };
+  assert.deepEqual(join(old, more).problems, []);
+});

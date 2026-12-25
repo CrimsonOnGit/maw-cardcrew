@@ -7,6 +7,7 @@ import { foldedClash } from '../../src/shared/paths.ts';
 import { Engine, UNKNOWN, type Answer, type Job, type JobRow } from '../../src/coordinator/engine.ts';
 import { addCard, pathsOf } from '../../src/coordinator/rules/cards.ts';
 import { TestRepo } from '../world.ts';
+import { Dice, randomFrom } from './dice.ts';
 
 export interface Player {
   id: string;
@@ -28,23 +29,8 @@ export interface Check {
   sha: string;
 }
 
-const FOLDERS = ['src', 'src/ui', 'src/api', 'docs', 'Src/UI/panel'];
-const FILES = ['a.ts', 'b.ts', 'C.ts', 'index.ts', 'x/y.ts'];
-
-/** The same numbers for the same seed, on every PC. */
-export function randomFrom(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), state | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export class Run {
+export class Run extends Dice {
   readonly counts: Record<string, number> = {};
-  readonly random: () => number;
   readonly file: string;
   e: Engine;
   readonly repo = new TestRepo();
@@ -73,13 +59,20 @@ export class Run {
   backAt = 0;
   #leftBehind: { chat: string; card: string; try: number }[] = [];
   readonly #pcs = new Map<string, string>();
+  /** What the app of a chat says about its session. Two names with the same mark are one chat. */
+  readonly #marks = new Map<string, string>();
+  /** For every goal whose words the owner has changed: the last plan before that. */
+  readonly changed = new Map<number, number>();
+  /** From here on everybody works honestly. */
+  calm = false;
+  /** Who was planning the repair of `main` when git was asked last. */
+  #repairer = '';
   /** Which feature a chat is trying, as far as it knows. */
   readonly testing = new Map<string, string>();
   readonly #due = new Map<string, string[]>();
-  #numbers = 0;
 
   constructor(seed: number) {
-    this.random = randomFrom(seed);
+    super(seed);
     this.file = path.join(tmpdir(), `cardcrew-schedule-${process.pid}-${threadId}-${seed}.db`);
     this.wipe();
     this.e = this.#open();
@@ -106,28 +99,9 @@ export class Run {
   count(what: string, n = 1): void {
     this.counts[what] = (this.counts[what] ?? 0) + n;
   }
-  chance(p: number): boolean {
-    return this.random() < p;
-  }
-  below(n: number): number {
-    return Math.floor(this.random() * n);
-  }
-  pick<T>(items: readonly T[]): T {
-    return items[this.below(items.length)]!;
-  }
-  number(): number {
-    return this.#numbers++;
-  }
   commit(name: string): string {
     return this.repo.commit(name);
   }
-  aFile(): string {
-    return `${this.pick(FOLDERS)}/${this.pick(FILES)}`;
-  }
-  aPath(): string {
-    return this.chance(0.2) ? this.pick(FOLDERS) : this.aFile();
-  }
-
   /** Cards that are there from the start. Some wait for each other, and some finish a feature. */
   deck(size: number): void {
     for (let n = 0; n < size; n++) {
@@ -147,12 +121,22 @@ export class Run {
   join(role: Player['role'] = 'crew'): Player {
     const pc = this.two && this.up && this.chance(0.45) ? 'pc2' : '';
     if (pc) this.e.pcSeen(pc, this.now);
-    const joined = this.e.join(this.e.newCode(role, 'test', this.now), pc, '', this.now);
+    const old = [...this.#marks.values()].filter(Boolean),
+      mark = old.length && this.chance(0.15) ? this.pick(old) : this.chance(0.7) ? `session ${this.number()}` : '';
+    const joined = this.e.join(this.e.newCode(role, 'test', this.now), pc, mark, this.now);
     if (!joined.ok) throw new Error('nobody can join');
+    const known = this.chats.find(({ id }) => id === joined.id);
+    if (known) return known;
+    if (old.includes(mark)) this.count('a chat got a second name');
     const player: Player = { id: joined.id, role, pc, job: null, start: 0, asleep: false, lazy: this.chance(0.08) };
     this.chats.push(player);
     this.#pcs.set(player.id, pc);
+    this.#marks.set(player.id, mark);
     return player;
+  }
+  /** Are these two names of one chat? */
+  isSame(a: string, b: string | null): boolean {
+    return a === b || (!!this.#marks.get(a) && this.#marks.get(a) === this.#marks.get(b ?? ''));
   }
   /** Its PC cannot be reached. */
   off(id: string): boolean {
@@ -366,9 +350,9 @@ export class Run {
       this.count('crash while landing');
       return;
     }
-    const planner = this.#planner();
+    this.noteRepairer();
     const landed = (await this.e.lineFinish(this.repo, this.now)) === 'landed';
-    this.#nothingToRepair(planner);
+    this.#nothingToRepair();
     if (!landed) return;
     if (this.red && repairs) {
       this.red = false;
@@ -382,18 +366,17 @@ export class Run {
       this.count('main is fine again without a repair');
     }
     if (!this.red && this.e.db.number('broken') && this.chance(0.5)) {
-      const planner = this.#planner();
+      this.noteRepairer();
       this.e.mainFine(this.now);
-      this.#nothingToRepair(planner);
+      this.#nothingToRepair();
     }
   }
-  /** Who is planning the repair of main. */
-  #planner(): string {
-    return this.e.db.list("select chat from jobs where kind = 'plan' and about = 'repair'")[0] ?? '';
+  noteRepairer(): void {
+    this.#repairer = this.e.db.list("select chat from jobs where kind = 'plan' and about = 'repair'")[0] ?? '';
   }
-  #nothingToRepair(planner: string): void {
-    if (!planner || this.e.db.number('broken')) return;
-    this.owe(planner, 'fine', '', 0);
+  #nothingToRepair(): void {
+    if (!this.#repairer || this.e.db.number('broken')) return;
+    this.owe(this.#repairer, 'fine', '', 0);
     this.count('main was fine before its repair was planned');
   }
 

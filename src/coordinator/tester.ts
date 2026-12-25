@@ -1,4 +1,5 @@
 // Tests one commit in a folder of its own: setup if the packages are not there, the check, and the proofs.
+import { closeOff, linkOwn, pythonPath } from '../shared/apart.ts';
 import { deleted } from '../shared/disk.ts';
 import { failed, proofOf } from '../shared/texts.ts';
 import type { Vault } from '../shared/vault.ts';
@@ -55,14 +56,14 @@ export class Tester {
 
   /** null: it was stopped before it knew. */
   async test({ id, dir, sha, checks, proofs, front, inTurn, signal }: Order): Promise<Tested | null> {
-    const { engine, vault, runner } = this.#parts,
+    const { engine, vault, runner, root } = this.#parts,
       { db } = engine;
     const run = async (command: string, limit: number, n = ''): Promise<State | null> => {
       if (signal?.aborted) return null;
       const job = id + n,
         stop = (): void => void runner.stop(job);
       signal?.addEventListener('abort', stop);
-      runner.run({ id: job, cmd: command, dir, limitMs: limit * 1000, front });
+      runner.run({ id: job, cmd: command, dir, limitMs: limit * 1000, front, places: pythonPath(dir) });
       const state = await runner.over(job);
       signal?.removeEventListener('abort', stop);
       await runner.stop(job);
@@ -78,12 +79,14 @@ export class Tester {
 
     await deleted(dir);
     await vault.folder(dir, sha);
+    await closeOff(root, dir);
     const setup = await this.#setupFor(sha);
     if (setup) {
       const state = await run(setup, limit);
       if (!state) return null;
       if (state.state !== 'passed') return no('Setup', setup, state, limit);
     }
+    await linkOwn(root, dir);
     let check = '',
       bad: Tested | undefined;
     for (const command of checks) {

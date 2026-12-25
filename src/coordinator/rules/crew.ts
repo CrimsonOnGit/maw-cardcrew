@@ -24,6 +24,9 @@ export const known = (db: Db, now: number): Member[] => db.all<Member>(`${FROM} 
 /** Will ask again by itself. */
 export const listens = (chat: Member, now: number): boolean => !!chat.busy || (!chat.parked && chat.seen >= now - TIMES.listening);
 
+/** Its key is good for nothing any more, but a command of it may have been on its way. */
+export const isRemoved = (db: Db, chat: string): boolean => db.has('select 1 from chats where id = ? and removed = 1', chat);
+
 export const mayReview = (db: Db, card: CardRow, chat: string): boolean =>
   !hasTouched(db, card.id, chat) && !hasDeclined(db, card.id, chat, 'review', card.try);
 

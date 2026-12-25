@@ -18,6 +18,17 @@ export async function deleted(dir: string): Promise<void> {
     }
 }
 
+/** On Windows a virus scanner may still be looking at a new file, or somebody reads the old one. So it is tried for about three seconds. */
+export async function renamed(from: string, to: string): Promise<void> {
+  for (let tries = 1; ; tries++)
+    try {
+      return await rename(from, to);
+    } catch (error) {
+      if (tries === 30) throw error;
+      await sleep(100);
+    }
+}
+
 /** Builds a folder under another name and renames it when it is complete. So a folder that is there is complete, and is left alone. */
 export async function makeOnce(dir: string, make: (draft: string) => Promise<void>): Promise<'made' | 'left alone'> {
   if (existsSync(dir)) return 'left alone';
@@ -25,14 +36,8 @@ export async function makeOnce(dir: string, make: (draft: string) => Promise<voi
   await deleted(draft);
   await mkdir(draft, { recursive: true });
   await make(draft);
-  for (let tries = 1; ; tries++)
-    try {
-      await rename(draft, dir);
-      return 'made';
-    } catch (error) {
-      if (tries === 30) throw error;
-      await sleep(100); // on Windows a virus scanner may still be looking at the new files
-    }
+  await renamed(draft, dir);
+  return 'made';
 }
 
 /** Deletes everything in this folder and returns the path of a new one in it, which is not made yet. If another program still holds an old one, that stays and has another name. */
@@ -53,7 +58,7 @@ export async function writeWhole(file: string, text: string): Promise<void> {
   } finally {
     await handle.close();
   }
-  await rename(draft, file);
+  await renamed(draft, file);
 }
 
 /** What a crash has left behind. Only one program works in the vault, so nobody holds them any more. */

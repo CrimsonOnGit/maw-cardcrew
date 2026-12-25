@@ -52,8 +52,10 @@ export function check(run: Run): void {
     if (mine.length && state !== 'working' && !(state === 'review' && mine[0]!.kind === 'review')) wrong(`3: ${id} is ${state} and has a job`);
     // 4. Nobody approves work that contains something of its own.
     if (card.approver && card.approver !== 'OWNER' && ['merging', 'done'].includes(state)) {
-      if (authors(id).has(card.approver)) wrong(`4: ${card.approver} approved ${id}, which contains its work`);
-      if (db.has('select 1 from touched where card = ? and chat = ?', id, card.approver)) wrong(`4: ${card.approver} approved ${id} although it worked on it`);
+      const { approver } = card;
+      if ([...authors(id)].some((chat) => run.isSame(chat, approver))) wrong(`4: ${approver} approved ${id}, which contains its work`);
+      if (db.list('select chat from touched where card = ?', id).some((chat) => run.isSame(chat, approver)))
+        wrong(`4: ${approver} approved ${id} although it worked on it`);
     }
     const landed = (line.get(id) ?? []).filter((row) => row.state === 'merged');
     // 5. A finished card is part of `main`, and landed once.
@@ -95,7 +97,7 @@ export function check(run: Run): void {
   for (const job of db.all<JobRow>("select * from jobs where kind = 'test'")) {
     const feature = features.find(({ id }) => id === job.about);
     if (feature?.state !== 'test' || feature.round !== job.try) wrong(`18: ${job.chat} tries ${job.about}, which is ${feature?.state}`);
-    if (db.has('select 1 from touched where card = ? and chat = ?', feature!.finish_card, job.chat))
+    if (db.list('select chat from touched where card = ?', feature!.finish_card).some((chat) => run.isSame(chat, job.chat)))
       wrong(`18: ${job.chat} tries its own feature ${feature!.id}`);
   }
 
@@ -117,9 +119,28 @@ export function check(run: Run): void {
   run.later = later;
 
   // 20. A new check counts from the first card that has landed with it. Projects that had one from the start have 'c'.
-  const check = db.text('check');
-  if (check && check !== 'c' && !db.has("select 1 from line where state = 'merged' and passed_with = ?", check)) wrong(`20: no card has passed "${check}"`);
-  if (check && check === db.text('new_check')) wrong('20: a check that counts is still new');
+  // The first check of a project counts at once if the card that creates it is through, so that nothing lands without it any more.
+  const check = db.text('check'),
+    fresh = db.text('new_check'),
+    base = db.text('base');
+  const shown =
+    db.has("select 1 from line where state = 'merged' and passed_with = ?", check) ||
+    db.has("select 1 from events where type = 'check.new' and card = '' and text = ? and seq = (select min(seq) from events where type = 'check.new')", check);
+  if (check && check !== 'c' && !shown) wrong(`20: no card has passed "${check}"`);
+  if (check && check === fresh) wrong('20: a check that counts is still new');
+  if (fresh && !check && !base) wrong(`20: "${fresh}" counts for nobody`);
+  if (base && !['ready', 'working', 'review', 'merging', 'stopped'].includes(byId.get(base)?.state ?? ''))
+    wrong(`20: nobody creates the first check any more: ${base}`);
+
+  // 22. What counts for a goal is a plan for its newest words.
+  for (const [id, before] of run.changed) {
+    const about = `request:${id}`;
+    if (
+      db.has("select 1 from requests where id = ? and state = 'planned'", id) &&
+      !db.has("select 1 from plans where about = ? and state = 'approved' and id > ?", about, before)
+    )
+      wrong(`22: the plan for ${about} is older than its words`);
+  }
 }
 
 /** 13. "All is finished" is told only if that is true. */

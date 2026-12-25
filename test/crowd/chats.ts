@@ -32,12 +32,17 @@ export async function freePort(): Promise<number> {
 export class Victim {
   readonly #args: string[];
   #child: ChildProcess | null = null;
+  /** Nobody has killed it, and it has ended. */
+  fell = false;
+  #killing = false;
   about!: { project: string; code: string };
   constructor(program: string, ...args: string[]) {
     this.#args = [path.join(import.meta.dirname, program), ...args];
   }
   async start(): Promise<void> {
     const child = (this.#child = spawn(process.execPath, this.#args, { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true }));
+    this.#killing = false;
+    child.once('exit', () => (this.fell ||= !this.#killing));
     const line = await Promise.race([once(createInterface(child.stdout!), 'line').then(([text]) => text as string), once(child, 'exit').then(() => '')]);
     if (!line) throw new Error('the server did not start');
     this.about = JSON.parse(line);
@@ -49,6 +54,7 @@ export class Victim {
   /** Also if it does not run any more. */
   async end(): Promise<void> {
     if (!this.#runs()) return;
+    this.#killing = true;
     this.#child!.kill('SIGKILL');
     await once(this.#child!, 'exit');
   }
@@ -126,13 +132,14 @@ export async function crowd({ victim, port, state, chats, kills, pause, left, se
   })();
   const watcher = (async () => {
     for (let n = 0; n < seconds * 5; n++) {
+      if (victim.fell) throw new Error('the server has ended by itself');
       if (!(await left())) return;
       await sleep(200);
     }
     throw new Error(`${await left()} cards are still open after ${seconds} seconds`);
   })();
   try {
-    await Promise.race([watcher, everybody]);
+    await Promise.race([watcher, everybody, killer.then(() => watcher)]);
     await killer; // so that the server is there
   } finally {
     over = true;

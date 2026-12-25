@@ -15,6 +15,7 @@ import { next } from './rules/next.ts';
 import { planJob, type PlanJob } from './rules/plan-job.ts';
 import * as plans from './rules/plans.ts';
 import { judge, ownerJudge } from './rules/review.ts';
+import * as lost from './rules/lost.ts';
 import * as work from './rules/work.ts';
 
 export type * from './rows.ts';
@@ -110,10 +111,10 @@ export class Engine {
     return this.#do(now, (db) => work.sign(db, chat, what, round, age, now));
   }
   overdue(now: number): JobRow[] {
-    return this.#do(now, (db) => work.overdue(db, now));
+    return this.#do(now, (db) => lost.overdue(db, now));
   }
   reclaim(chat: string, what: string, round: number, saved: string | null, now: number): Result {
-    return this.#do(now, (db) => this.#then(db, now, work.reclaim(db, chat, what, round, saved, now)));
+    return this.#do(now, (db) => this.#then(db, now, lost.reclaim(db, chat, what, round, saved, now)));
   }
   checkPassed(chat: string, card: string, round: number, sha: string, note: string, now: number): Result {
     return this.#do(now, (db) => work.checkPassed(db, chat, card, round, sha, note, now));
@@ -155,7 +156,7 @@ export class Engine {
     return chats.pcsAway(this.db, now);
   }
   saveLate(chat: string, card: string, round: number, sha: string | null, now: number): Result {
-    return this.#do(now, (db) => work.saveLate(db, chat, card, round, sha, now));
+    return this.#do(now, (db) => lost.saveLate(db, chat, card, round, sha, now));
   }
 
   // ---- the merge line: three separate steps, so that a crash can fall between any two ----
@@ -259,7 +260,7 @@ export class Engine {
     return this.#do(now, (db) => plans.answerPlan(db, text, now));
   }
   acceptCommands(plan: number, yes: boolean, now: number): Result {
-    return this.#do(now, (db) => plans.acceptCommands(db, plan, yes));
+    return this.#do(now, (db) => plans.acceptCommands(db, plan, yes, now));
   }
   keepGoing(on: boolean, now: number): Result {
     return this.#do(now, (db) => keepGoing(db, on, now));
@@ -295,7 +296,7 @@ export class Engine {
     return this.#do(now, (db) => ownerJudge(db, card, verdict === 'approve', text, now));
   }
   takeBack(card: string, saved: string | null, now: number): Result {
-    return this.#do(now, (db) => work.takeBack(db, card, saved, now));
+    return this.#do(now, (db) => lost.takeBack(db, card, saved, now));
   }
   drop(card: string, now: number): Result {
     return this.#do(now, (db) => this.#then(db, now, plans.dropCard(db, card, now)));

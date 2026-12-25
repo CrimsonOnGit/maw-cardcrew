@@ -4,7 +4,7 @@ import { TIMES } from '../times.ts';
 import type { Db } from '../db.ts';
 import { no, UNKNOWN, type ChatRow, type JobRow, type Refused, type Result } from '../rows.ts';
 import { cardOf } from './cards.ts';
-import { takeAway } from './work.ts';
+import { takeAway } from './lost.ts';
 
 /** Short, easy to tell apart, and easy to say. Each is used once in a project, because the note file carries it. */
 const NAMES =

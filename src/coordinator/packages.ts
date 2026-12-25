@@ -43,17 +43,23 @@ const JSON_LISTS: Record<string, (list: Fields) => string[]> = {
   'npm-shrinkwrap.json': inLockFile,
 };
 
+/** null: it is broken, so it counts as it stands. */
+function asList(text: string): Fields | null {
+  try {
+    const list = JSON.parse(text.replace(/^\ufeff/, '')) as unknown;
+    return typeof list === 'object' && list !== null && !Array.isArray(list) ? (list as Fields) : null;
+  } catch {
+    return null;
+  }
+}
 /** The packages that a list names. What is not understood counts line by line, so that nothing slips through. */
 export function packagesIn(file: string, text: string): string[] {
   const name = file.split('/').at(-1)!.toLowerCase(),
     read = JSON_LISTS[name];
-  if (read)
-    try {
-      const list = JSON.parse(text.replace(/^\ufeff/, '')) as unknown;
-      if (typeof list === 'object' && list !== null && !Array.isArray(list)) return read(list as Fields);
-    } catch {
-      // It is broken, so it counts as it stands.
-    }
+  if (read) {
+    const list = asList(text);
+    if (list) return read(list);
+  }
   if (name === 'pyproject.toml' && !/dependencies|requires/i.test(text.replace(/requires-python|dependencies\s*=\s*\[\s*\]/gi, ''))) return [];
   const comment = name.endsWith('.txt') ? /(^|\s)#.*/ : /^$/;
   return text
@@ -62,12 +68,17 @@ export function packagesIn(file: string, text: string): string[] {
     .filter(Boolean);
 }
 
-/** All packages of a commit. only: these files. */
-export async function packagesOf(vault: Vault, sha: string, only?: Set<string>): Promise<Package[]> {
+interface List {
+  file: string;
+  text: string;
+}
+/** All package lists of a commit. only: these files. */
+async function listsOf(vault: Vault, sha: string, only?: Set<string>): Promise<List[]> {
   const lists = [...(await files(vault, sha))].filter(([file]) => (only ? only.has(file) : isPackageList(file))),
     texts = await vault.blobs(lists.map(([, blob]) => blob));
-  return lists.flatMap(([file], n) => packagesIn(file, texts[n]!.toString()).map((entry) => ({ file, entry })));
+  return lists.map(([file], n) => ({ file, text: texts[n]!.toString() }));
 }
+const packagesOf = (lists: List[]): Package[] => lists.flatMap(({ file, text }) => packagesIn(file, text).map((entry) => ({ file, entry })));
 
 /** The packages that this work adds or changes. What has changed on `main` meanwhile is not its doing. */
 export async function packagesAdded(vault: Vault, sha: string): Promise<Package[]> {
@@ -77,13 +88,20 @@ export async function packagesAdded(vault: Vault, sha: string): Promise<Package[
   if (!lists.length) return [];
   const only = new Set(lists),
     mark = ({ file, entry }: Package): string => `${file}\0${entry}`,
-    known = new Set([...(await packagesOf(vault, base, only)), ...(await packagesOf(vault, main, only))].map(mark));
-  return (await packagesOf(vault, sha, only)).filter((entry) => !known.has(mark(entry)));
+    known = new Set(packagesOf([...(await listsOf(vault, base, only)), ...(await listsOf(vault, main, only))]).map(mark));
+  return packagesOf(await listsOf(vault, sha, only)).filter((entry) => !known.has(mark(entry)));
 }
 
-/** Two commits with the same packages have the same mark. */
+/** The names under which the project's own packages are installed. A new one is nothing to be careful about, but it has to be installed. */
+function ownNames({ file, text }: List): string[] {
+  if (file.split('/').at(-1)!.toLowerCase() !== 'package.json') return [];
+  const list = asList(text);
+  return list ? [file, plain(list.name ?? ''), plain(list.workspaces ?? ''), plain(list.bin ?? '')] : [];
+}
+/** Two commits with the same mark need the same installation. */
 export async function markOf(vault: Vault, sha: string): Promise<string> {
+  const lists = await listsOf(vault, sha);
   return createHash('sha256')
-    .update(JSON.stringify(await packagesOf(vault, sha)))
+    .update(JSON.stringify([packagesOf(lists), lists.map(ownNames)]))
     .digest('hex');
 }

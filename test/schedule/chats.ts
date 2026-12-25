@@ -32,11 +32,13 @@ export function finish(run: Run, player: Player, good: number): () => void {
     { id, start } = player;
   let sent = '';
   return () => {
-    if (run.off(id) || !run.isIn(id)) return; // nothing gets through
+    const out = !run.isIn(id);
+    if (run.off(id) || (out && (job.kind === 'plan' || run.chance(0.3)))) return; // nothing gets through, unless its command was on the way when it was removed
     if (job.kind === 'plan') writePlan(run, player, job.about, good < 0.9);
     if (job.kind === 'review') {
       const result = run.e.judge(id, job.card, job.try, job.sha, run.chance(good) ? 'approve' : 'changes', '', run.now);
-      run.count(result.ok ? 'verdict' : 'verdict too late');
+      if (out && result.ok && result.note !== 'repeat') throw new Error(`21: the verdict of ${id} counts, which was removed`);
+      run.count(out ? 'verdict of a chat that was removed' : result.ok ? 'verdict' : 'verdict too late');
     }
     if (job.kind === 'test') {
       const result = run.e.tried(id, job.feature, job.try, run.chance(good), 'what it saw', run.now);
@@ -52,6 +54,7 @@ export function finish(run: Run, player: Player, good: number): () => void {
 
 export function handIn(run: Run, chat: string, card: string, round: number, sha: string, untouched: boolean): void {
   const start = run.e.startCheck(chat, card, round, sha, untouched, run.now);
+  if (start.ok && start.note !== 'repeat' && !run.isIn(chat)) throw new Error(`21: ${chat} got ${card} back, and it was removed`);
   if (!start.ok) {
     if (start.code === 'CHECKING') return;
     run.paid(chat, 'late', card, round);
@@ -75,12 +78,18 @@ export function handIn(run: Run, chat: string, card: string, round: number, sha:
 
 export function givesBack(run: Run, player: Player): void {
   const job = player.job!,
-    saved = job.kind === 'work' ? run.save(player.id, job.card, job.try, 0.7, 'back') : null;
+    saved = job.kind === 'work' ? run.save(player.id, job.card, job.try, 0.7, 'back') : null,
+    checked = job.kind === 'work' ? run.workOf(job.card) : undefined;
+  if (saved) run.handedIn.add(saved);
   if (run.e.giveBack(player.id, about(job), roundOf(job), 'I cannot do this.', saved, run.now).ok) {
-    if (saved) run.handedIn.add(saved);
+    if (!saved && checked?.checking) run.handedIn.add(checked.sha);
+    if (checked) run.stopCheck(checked.card);
     if (job.kind === 'test') run.testing.delete(player.id);
     run.count(`${job.kind} given back`);
-  } else if (job.kind === 'work') run.unchanged.delete(`${player.id} ${job.card} ${job.try}`);
+  } else if (job.kind === 'work') {
+    run.unchanged.delete(`${player.id} ${job.card} ${job.try}`);
+    if (saved) run.count('work given back too late, kept');
+  }
   player.job = null;
 }
 export function needsFile(run: Run, player: Player): void {

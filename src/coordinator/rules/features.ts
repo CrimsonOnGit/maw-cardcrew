@@ -2,15 +2,14 @@
 import { LIMITS } from '../times.ts';
 import type { Db } from '../db.ts';
 import { no, type FeatureRow, type JobRow, type RequestRow, type Result } from '../rows.ts';
-import { decline, hasDeclined, hasTouched } from './cards.ts';
+import { decline, hasBuiltFor, hasDeclined, hasTouched } from './cards.ts';
 import { known, notLazy, tell, type Member } from './crew.ts';
 
 export const featureOf = (db: Db, id: string): FeatureRow | undefined => db.one<FeatureRow>('select * from features where id = ?', id);
 const topic = (feature: string): string => `TRY:${feature}`;
 const madeFinish = (db: Db, feature: FeatureRow, chat: string): boolean => hasTouched(db, feature.finish_card, chat);
 const hasRefused = (db: Db, feature: FeatureRow, chat: string): boolean => hasDeclined(db, topic(feature.id), chat, 'test', feature.round);
-const builtNothing = (db: Db, feature: FeatureRow, chat: string): boolean =>
-  !db.has('select 1 from touched t join cards c on c.id = t.card where c.feature = ? and t.chat = ?', feature.id, chat);
+const builtNothing = (db: Db, feature: FeatureRow, chat: string): boolean => !hasBuiltFor(db, feature.id, chat);
 
 /** Best is a chat that has worked on none of the feature's cards. If none of those online fits, one that did not make the finish card. */
 export function mayTry(db: Db, feature: FeatureRow, chat: string, crew: Member[]): boolean {

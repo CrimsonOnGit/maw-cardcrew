@@ -13,6 +13,16 @@ export interface Needed {
   proofs: Proof[];
 }
 
+/** The owner said yes to the first check when nobody was there any more to create it. So it counts now, and `main` has to show that it passes. */
+export function countFirstCheck(db: Db, now: number): void {
+  const fresh = db.text('new_check');
+  if (!fresh || db.text('check') || db.text('base')) return;
+  db.set('check', fresh);
+  db.set('new_check', '');
+  db.set('test_main', 1);
+  db.event(now, 'check.new', '', '', fresh);
+}
+
 /** card: '' for `main` itself. */
 export function needed(db: Db, card: string): Needed {
   const check = db.text('check'),

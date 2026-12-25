@@ -130,7 +130,7 @@ export class Project {
   }
   /** A commit made without any folder, as another PC could send it. null removes a file. */
   async commit(files: Record<string, string | Buffer | null>, parent?: string, mode = '100644'): Promise<string> {
-    const env = { ...process.env, ...ME, GIT_INDEX_FILE: path.join(this.base, `index-${++this.#folders}`) };
+    const env = { ...process.env, ...ME, GIT_INDEX_FILE: path.join(this.base, `index-${process.pid}-${++this.#folders}`) }; // a test that is killed leaves its files behind
     const from = parent ?? (await this.vault.main());
     const run = (args: string[], input: string | Buffer = ''): Promise<string> =>
       new Promise((done, fail) => {

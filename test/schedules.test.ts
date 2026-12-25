@@ -46,6 +46,12 @@ test(`${projects} projects and ${nights} nights without the owner: all rules hol
     'check after the click: lost',
     'left in the morning: a plan with later',
     'chat heard "done"',
+    'a chat got a second name',
+    'something while git was at work',
+    'verdict of a chat that was removed',
+    'work given back too late, kept',
+    'owner changed a goal while it was being planned',
+    'strange work from the second PC: ok',
   ]) {
     ok(total(what) > 0, `it never happened: ${what}`);
     t.diagnostic(`${what}: ${total(what)}`);

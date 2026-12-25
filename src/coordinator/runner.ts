@@ -1,5 +1,6 @@
 // Runs the project's checks: a few at once, the merge line first, each with a time limit, and nothing is left running.
 import { availableParallelism } from 'node:os';
+import path from 'node:path';
 import { environment, startCommand, type Command } from '../shared/command.ts';
 
 export interface Job {
@@ -9,6 +10,8 @@ export interface Job {
   limitMs: number;
   /** The merge line does not queue behind the others. */
   front?: boolean;
+  /** Variables that name places to look in. This one comes first. */
+  places?: Record<string, string>;
 }
 export interface State {
   state: 'waiting' | 'running' | 'passed' | 'failed' | 'timeout';
@@ -137,7 +140,10 @@ export class Runner {
     const { job } = check;
     check.state = 'running';
     check.at = this.#now();
-    const env = environment(this.#variables).then((all) => ({ ...all, CI: '1' }));
+    const env = environment(this.#variables).then((all) => {
+      const places = Object.entries(job.places ?? {}).map(([name, place]) => [name, [place, all[name]].filter(Boolean).join(path.delimiter)]);
+      return { ...all, CI: '1', ...Object.fromEntries(places) } as Record<string, string>;
+    });
     check.command = startCommand(job.cmd, job.dir, env);
     let late = false;
     const look = (): void => {

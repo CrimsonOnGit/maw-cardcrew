@@ -2,7 +2,7 @@
 import type { Db } from '../db.ts';
 import { no, type CardRow, type Result } from '../rows.ts';
 import { cardOf, putBack } from './cards.ts';
-import { mayReview, notLazy } from './crew.ts';
+import { isRemoved, mayReview, notLazy } from './crew.ts';
 
 export function noteReview(db: Db, card: CardRow, chat: string, verdict: string, text: string, now: number): void {
   db.run(
@@ -37,7 +37,7 @@ export function judge(db: Db, chat: string, id: string, round: number, sha: stri
   if (approve && card?.approver === chat && card.try === round && ['merging', 'done'].includes(card.state)) return { ok: true, note: 'repeat' };
   if (!inReview(card, round, sha)) return no('STALE');
   const mine = db.has("select 1 from jobs where card = ? and chat = ? and try = ? and kind = 'review'", id, chat, round);
-  const late = !mine && card.reviewer === chat && mayReview(db, card, chat);
+  const late = !mine && card.reviewer === chat && !isRemoved(db, chat) && mayReview(db, card, chat);
   if (!mine && !late) return no('STALE');
   notLazy(db, chat);
   return decide(db, card, chat, approve, text, now);

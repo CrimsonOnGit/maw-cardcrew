@@ -4,8 +4,7 @@ import { BUG_PARTS } from './read-plan.ts';
 import { type Files, Order } from './shape.ts';
 
 const MAX_LINES = 5;
-export const REVIEW_ONLY = 'review only';
-export const isReviewOnly = (check: string): boolean => check.trim().toLowerCase() === REVIEW_ONLY;
+export const isReviewOnly = (check: string): boolean => check.trim().toLowerCase() === 'review only';
 
 /** Is something wrong with a path that a plan names? who: the card or the entry that names it. */
 export function pathProblem(who: string, path: string, files: Files): string | null {
@@ -49,10 +48,21 @@ function lintBug(card: Card): string[] {
   return [];
 }
 
+/** The id is also the name of a folder and of commits. */
+function idProblem(id: string): string | null {
+  const no = `"${id}" cannot be the id of a card`;
+  if (!/^[a-z0-9][a-z0-9_-]{0,19}$/i.test(id)) return `${no}. Use a short one of letters, digits, - and _, such as C01.`;
+  if (unstorable(id)) return `${no}, because Windows cannot use it as a name. Use one such as C01.`;
+  if (/^own-/i.test(id)) return `${no}, because the changes of your user are called that. Use one such as C01.`;
+  return null;
+}
+/** Without a text to look for, every output would do. */
+const isProof = (proof: Card['proof']): boolean => !!proof?.run.trim() && !!proof.expect.trim();
+
 function lintCard(card: Card, repair: boolean): string[] {
-  const problems: string[] = [];
-  if (!/^[a-z0-9][a-z0-9_-]{0,19}$/i.test(card.id))
-    problems.push(`"${card.id}" cannot be the id of a card. Use a short one of letters, digits, - and _, such as C01.`);
+  const problems: string[] = [],
+    id = idProblem(card.id);
+  if (id) problems.push(id);
   const title = titleProblem(card.title);
   if (title) problems.push(`${card.id}: ${title}`);
   for (const key of ['title', 'goal', 'context', 'check', 'feature'] as const) {
@@ -144,6 +154,8 @@ export function lintPlan(plan: Pick<Plan, 'cards' | 'features'>, input: LintInpu
     if (ids.has(card.id.toLowerCase())) problems.push(`${card.id}: this id is used twice.`);
     ids.add(card.id.toLowerCase());
     if (fresh.has(card.id)) problems.push(...lintCard(card, repair));
+    if (fresh.has(card.id) && card.proof && !isProof(card.proof) && !features.some((feature) => feature.finish === card.id))
+      problems.push(`${card.id}: its "proof" needs "run" and "expect": a command, and a text that it prints only if the card works.`);
     for (const id of card.after) if (!order.get(id)) problems.push(`${card.id}: "after" names ${id}, which does not exist.`);
   }
   problems.push(...circles(cards, order));
@@ -154,7 +166,7 @@ export function lintPlan(plan: Pick<Plan, 'cards' | 'features'>, input: LintInpu
     if (changed.has(feature.id)) problems.push(...lintFeature(feature));
     const finish = order.get(feature.finish);
     if (!finish) problems.push(`Feature "${feature.id}": its finish card ${feature.finish} does not exist.`);
-    else if (fresh.has(finish.id) && !(finish.proof?.run.trim() && finish.proof.expect.trim()))
+    else if (fresh.has(finish.id) && !isProof(finish.proof))
       problems.push(`${finish.id}: it finishes feature "${feature.id}", so it needs "proof" with "run" and "expect".`);
   }
   for (const card of cards)

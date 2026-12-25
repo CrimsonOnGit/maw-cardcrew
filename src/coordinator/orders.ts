@@ -9,8 +9,8 @@ export interface Hands {
   now: () => number;
   /** Gives a commit a name, so that git never deletes it. */
   keep(card: string, round: number, sha: string): Promise<void>;
-  /** Has nothing that the card needs changed on `main` since the chat started? */
-  untouched(card: string, round: number): Promise<boolean>;
+  /** Has nothing that the card needs changed between the start of its chat and this `main`? */
+  untouched(card: string, round: number, main: string): Promise<boolean>;
   /** The hand-in counts, and its check begins. */
   start(chat: string, card: string, round: number, sha: string, untouched: boolean): Result;
 }
@@ -41,8 +41,9 @@ export function orders({ engine, now, keep, untouched, start }: Hands): Orders {
       submit: async (chat, { job, sha }) => {
         if (!isA(job, 'work') || !sha) return () => noJob();
         const { what: about, try: round } = job,
-          [free] = await Promise.all([untouched(about, round), keep(about, round, sha)]);
-        return () => ({ about, result: start(chat, about, round, sha, free) });
+          main = engine.db.text('main'),
+          [free] = await Promise.all([untouched(about, round, main), keep(about, round, sha)]);
+        return () => ({ about, result: start(chat, about, round, sha, free && main === engine.db.text('main')) }); // another card may have landed while git was at work
       },
       giveback: async (chat, { job, sha, text = '' }) => {
         if (!job) return () => noJob();

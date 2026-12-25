@@ -2,10 +2,11 @@
 import type { Card, Joined } from '../../shared/plan-types.ts';
 import type { Db } from '../db.ts';
 import { no, type CardRow, type JobRow, type PlanBody, type PlanRow, type Result } from '../rows.ts';
-import { addCard, cardOf } from './cards.ts';
+import { addCard, cardOf, letGo } from './cards.ts';
 import { notLazy } from './crew.ts';
 import { stopTest } from './features.ts';
 import { breakage, laterOf, requestOf, setLater } from './goals.ts';
+import { countFirstCheck } from './needed.ts';
 
 export const waitingPlan = (db: Db): PlanRow | undefined => db.one<PlanRow>("select * from plans where state = 'waiting'");
 export const bodyOf = (plan: PlanRow): PlanBody => JSON.parse(plan.body) as PlanBody;
@@ -50,11 +51,11 @@ function hasCircle(waits: Map<string, string[]>): boolean {
 function problemsNow(db: Db, plan: PlanBody, repairs: boolean, forBreakage: number): string[] {
   const cards = new Map(db.all<CardRow>('select * from cards').map((card) => [card.id, card])),
     problems: string[] = [],
-    ids = new Set<string>();
+    taken = new Set([...cards.keys()].map((id) => id.toLowerCase())); // on Windows two folders cannot differ only in upper and lower case
   if (!plan.news.length && !plan.drop.length) problems.push('There are no cards.');
   for (const { id } of plan.news) {
-    if (cards.has(id) || ids.has(id)) problems.push(`${id}: this number is taken. Use a new one.`);
-    ids.add(id);
+    if (taken.has(id.toLowerCase())) problems.push(`${id}: this number is taken. Use a new one.`);
+    taken.add(id.toLowerCase());
   }
   for (const id of holds(plan)) {
     const card = cards.get(id);
@@ -232,8 +233,6 @@ export function sendPlan(db: Db, chat: string, joined: Joined, now: number): Res
   return { ok: true };
 }
 
-const letGo = (db: Db): void => void db.run('update cards set held = 0 where held = 1');
-
 /** The yes. Everything is looked at once more, then changed in one step. byItself: the owner lets plans count without a yes. */
 export function approvePlan(db: Db, now: number, byItself = false): Result {
   const plan = waitingPlan(db);
@@ -271,12 +270,13 @@ export function answerPlan(db: Db, text: string, now: number): Result {
 }
 
 /** New commands of a plan count only after a yes of their own, and a new check only from the first card that passes it. */
-export function acceptCommands(db: Db, id: number, yes: boolean): Result {
+export function acceptCommands(db: Db, id: number, yes: boolean, now: number): Result {
   const plan = db.one<PlanRow>("select * from plans where id = ? and state = 'approved' and commands = 'waiting'", id);
   if (!plan) return no('NOT_OPEN');
   const { proposes } = bodyOf(plan);
   if (yes) for (const [name, command] of Object.entries(proposes)) if (command) db.set(name === 'check' ? 'new_check' : name, command);
   if (db.text('new_check') === db.text('check')) db.set('new_check', '');
+  countFirstCheck(db, now);
   db.run('update plans set commands = ? where id = ?', yes ? 'accepted' : 'refused', id);
   return { ok: true };
 }

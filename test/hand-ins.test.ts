@@ -44,6 +44,16 @@ describe('the check of a hand-in', { concurrency: 4, timeout: 60_000 }, () => {
     }),
   );
   test(
+    'a card that is only reviewed needs no check, however the planner spells that',
+    withCrew(async (crew) => {
+      deal(crew, 'C1', ['docs/a.md'], ' Review ONLY ');
+      await handIn(crew, 'C1', { 'docs/a.md': 'Hello\n' });
+      await crew.hand.idle();
+      equal(crew.state('C1'), 'review');
+      deepEqual(crew.ran, []);
+    }),
+  );
+  test(
     'a failure goes back to the same chat with the end of the output',
     withCrew(async (crew) => {
       deal(crew, 'C1', ['feat/a.js']);

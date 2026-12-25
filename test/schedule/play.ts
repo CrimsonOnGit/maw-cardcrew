@@ -5,6 +5,7 @@ import { check } from './always.ts';
 import { asks, finish, givesBack, handIn, needsFile, signOfWork } from './chats.ts';
 import { Owner } from './owner.ts';
 import { Run, type Player } from './run.ts';
+import { disturb, strange } from './strange.ts';
 
 const HOUR = 3600;
 /** What the board can ask for so that the work goes on. The rest is good to know. */
@@ -20,17 +21,37 @@ export async function play(seed: number, steps: number): Promise<Record<string, 
     if (run.chance(0.8)) run.join('planner');
     if (run.chance(0.7)) owner.wish();
     if (run.chance(0.4)) owner.switches(true);
+    disturb(run, () => {
+      between(run, owner);
+      check(run);
+    });
     check(run);
     for (let n = 0; n < steps; n++) {
       await wild(run, owner);
       check(run);
+      if (run.chance(0.25)) strange(run);
+      check(run);
     }
+    run.calm = true;
     await calm(run, owner);
     run.count(`crew of ${crew}`);
     return run.counts;
   } finally {
     run.end();
   }
+}
+
+/** What happens while git is at work for the merge line. */
+function between(run: Run, owner: Owner): void {
+  const there = run.chats.filter((chat) => !run.off(chat.id)),
+    what = run.random();
+  run.count('something while git was at work');
+  if (what < 0.1) run.pass(run.below(200));
+  else if (what < 0.2) run.checkOver();
+  else if (what < 0.3) owner.anything();
+  else if (what < 0.35) owner.plan();
+  else if (what < 0.5) strange(run);
+  else if (there.length) (run.chance(0.5) ? asks : endJob)(run, run.pick(there));
 }
 
 /** One step in which anything can happen. */
@@ -62,7 +83,7 @@ async function wild(run: Run, owner: Owner): Promise<void> {
   else if (what < 0.74) {
     run.pass(TIMES.quiet + 120);
     run.count('long silence');
-  } else if (what < 0.745) leaves(run, chat);
+  } else if (what < 0.75) leaves(run, chat);
   else if (what < 0.79) run.late.length && run.late.splice(run.below(run.late.length), 1)[0]!();
   else if (what < 0.81) {
     run.restart();
@@ -106,6 +127,7 @@ function leaves(run: Run, chat: Player): void {
       saved = job ? (run.off(chat.id) ? UNKNOWN : run.chance(0.7) ? run.commit('left') : null) : null;
     run.e.removeChat(chat.id, saved, run.now);
     if (saved && saved !== UNKNOWN) run.handedIn.add(saved);
+    if (chat.job) finish(run, chat, 0.9)(); // its command was on the way
   }
   run.count(`chat left: ${how}`);
 }

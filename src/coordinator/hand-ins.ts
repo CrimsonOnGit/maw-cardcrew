@@ -1,7 +1,7 @@
 // The checks of what chats hand in. They go on in the background, and new packages wait for the owner.
 import path from 'node:path';
 import { deleted, emptied } from '../shared/disk.ts';
-import { REVIEW_ONLY } from '../shared/lint.ts';
+import { isReviewOnly } from '../shared/lint.ts';
 import type { Joined } from '../shared/plan-types.ts';
 import { notShown } from '../shared/texts.ts';
 import type { CardRow, Result } from './engine.ts';
@@ -12,7 +12,8 @@ import { Tester, type Parts, type Tested } from './tester.ts';
 export class HandIns {
   readonly #parts: Parts;
   readonly #tester: Tester;
-  readonly #open = new Map<string, { stop: AbortController; over: Promise<void> }>();
+  /** For each card the check that is under way. waits: does somebody still wait for it? */
+  readonly #open = new Map<string, { stop: AbortController; waits: () => boolean; over: Promise<void> }>();
 
   constructor(parts: Parts) {
     this.#parts = parts;
@@ -24,8 +25,11 @@ export class HandIns {
     const { engine, now } = this.#parts,
       started = engine.startCheck(chat, card, round, sha, untouched, now());
     if (!started.ok || started.note === 'repeat') return started;
+    const waits = (): boolean =>
+      engine.db.has("select 1 from jobs where chat = ? and card = ? and try = ? and kind = 'work' and checking = 1 and sha = ?", chat, card, round, sha);
     this.#work(
       card,
+      waits,
       async (signal) => {
         if (started.note === 'ask' || (await this.#toAllow(sha)).length) return void engine.needsClick(chat, card, round, sha, '', now());
         const tested = await this.#test(card, round, sha, signal);
@@ -69,6 +73,7 @@ export class HandIns {
     const waits = (): boolean => this.#card(id)?.sha === sha && this.#card(id)?.click === 2; // it may have been taken back meanwhile
     this.#work(
       id,
+      waits,
       async (signal) => {
         const tested = await this.#test(id, round, sha!, signal);
         if (tested && waits()) engine.clicked(id, tested.passed ? 'passed' : 'failed', tested.output, now());
@@ -77,6 +82,10 @@ export class HandIns {
     );
   }
 
+  /** Something has changed. A check stops if its card has left the chat meanwhile, so that it does not take the place of another one. */
+  look(): void {
+    for (const { stop, waits } of this.#open.values()) if (!waits()) stop.abort();
+  }
   /** Comes when no check is under way any more. */
   async idle(): Promise<void> {
     while (this.#open.size) await Promise.all([...this.#open.values()].map(({ over }) => over));
@@ -126,14 +135,14 @@ export class HandIns {
       dir = path.join(this.#parts.root, '.cardcrew', 'work', `${card}-${round}-review`);
     let tested: Tested | null = null;
     try {
-      const checks = check && check !== REVIEW_ONLY ? [check] : [];
+      const checks = check && !isReviewOnly(check) ? [check] : [];
       return (tested = await this.#tester.test({ id: `${card} ${round}`, dir, sha, checks, proofs: [], signal }));
     } finally {
       if (!tested?.passed) await deleted(dir).catch(() => {});
     }
   }
   /** One after the other for each card: a newer hand-in ends the older one and waits until its folder is free. */
-  #work(card: string, work: (signal: AbortSignal) => Promise<void>, lost: () => unknown): void {
+  #work(card: string, waits: () => boolean, work: (signal: AbortSignal) => Promise<void>, lost: () => unknown): void {
     const before = this.#open.get(card),
       stop = new AbortController();
     before?.stop.abort();
@@ -145,6 +154,6 @@ export class HandIns {
       .then(() => {
         if (this.#open.get(card)?.stop === stop) this.#open.delete(card);
       });
-    this.#open.set(card, { stop, over });
+    this.#open.set(card, { stop, waits, over });
   }
 }

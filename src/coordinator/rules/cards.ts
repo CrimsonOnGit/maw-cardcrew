@@ -121,6 +121,8 @@ export function stopCard(db: Db, id: string, why: string, now: number): void {
   db.run("update cards set state = 'stopped', back_why = ? where id = ?", why, id);
   db.event(now, 'card.stopped', id, '', why);
 }
+/** No plan that waits for the owner holds a card any more. */
+export const letGo = (db: Db): void => void db.run('update cards set held = 0 where held = 1');
 /** It is part of the project now. */
 export function finishCard(db: Db, id: string, now: number): void {
   db.run("update cards set state = 'done' where id = ?", id);
@@ -135,7 +137,13 @@ export function dropOwn(db: Db, id: string, now: number): void {
 }
 
 // Who worked on what. A chat that changed something on a card may never review it.
-export const hasTouched = (db: Db, card: string, chat: string): boolean => db.has('select 1 from touched where card = ? and chat = ?', card, chat);
+
+/** Did this chat do it, or the same chat under another name? Then its app has given both the same mark. The PC does not count: one that comes back after it was removed has a new name. */
+const IT =
+  "(t.chat = ? or exists(select 1 from chats a join chats b on b.session_mark = a.session_mark where a.id = t.chat and b.id = ? and a.session_mark <> ''))";
+export const hasTouched = (db: Db, card: string, chat: string): boolean => db.has(`select 1 from touched t where t.card = ? and ${IT}`, card, chat, chat);
+export const hasBuiltFor = (db: Db, feature: string, chat: string): boolean =>
+  db.has(`select 1 from touched t join cards c on c.id = t.card where c.feature = ? and ${IT}`, feature, chat, chat);
 export const touch = (db: Db, card: string, chat: string): void => void db.run('insert or ignore into touched(card, chat) values(?, ?)', card, chat);
 /** This chat had the card but changed nothing on it, so it may review it. A mark that came with saved work stays. */
 export function untouch(db: Db, card: string, chat: string): void {

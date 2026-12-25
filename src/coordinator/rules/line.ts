@@ -5,7 +5,8 @@ import { no, type CardRow, type JobRow, type LineRow, type Result } from '../row
 import { addCard, allPaths, cardOf, dropOwn, finishCard, inEachOthersWay, isFree, lock, locksNow, pathsOf, putBack, UNFINISHED } from './cards.ts';
 import { tell } from './crew.ts';
 import { featureLanded } from './features.ts';
-import { takeAway } from './work.ts';
+import { countFirstCheck } from './needed.ts';
+import { takeAway } from './lost.ts';
 
 const backToLine = (db: Db, id: number): void => void db.run("update line set state = 'waiting', candidate = null, base = null where id = ?", id);
 
@@ -67,6 +68,7 @@ export function noteLanded(db: Db, rows: LineRow[], now: number): void {
       db.set('new_check', '');
       db.event(now, 'check.new', card, '', check);
     }
+    countFirstCheck(db, now);
     featureLanded(db, card, now);
   }
 }

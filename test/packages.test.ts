@@ -1,7 +1,8 @@
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, notEqual, ok } from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { packagesIn } from '../src/coordinator/packages.ts';
+import { markOf, packagesIn } from '../src/coordinator/packages.ts';
 import { isPackageList, isProtected } from '../src/shared/paths.ts';
+import { Project } from './repo.ts';
 
 describe('packages in a list', () => {
   test('package.json: whatever is installed from it, with its version', () => {
@@ -54,6 +55,20 @@ describe('packages in a list', () => {
     deepEqual(packagesIn('bun.lockb', 'a\0b'), ['a\0b']);
     deepEqual(packagesIn('yarn.lock', ' \n'), []);
   });
+});
+
+test('when the packages have to be installed again', async () => {
+  const list = { name: 'x', version: '1.0.0', workspaces: ['packages/*'], bin: { x: 'x.js' }, scripts: { test: 'x' }, dependencies: { a: '1.0.0' } };
+  const p = await Project.make({ files: { 'package.json': JSON.stringify(list) } });
+  try {
+    const at = async (more: object): Promise<string> => markOf(p.vault, await p.commit({ 'package.json': JSON.stringify({ ...list, ...more }) })),
+      before = await markOf(p.vault, await p.vault.main());
+    for (const more of [{ dependencies: { a: '2.0.0' } }, { name: 'y' }, { workspaces: ['parts/*'] }, { bin: { y: 'x.js' } }])
+      notEqual(await at(more), before, JSON.stringify(more));
+    for (const more of [{ version: '2.0.0' }, { scripts: { test: 'y' } }]) equal(await at(more), before, JSON.stringify(more));
+  } finally {
+    await p.end();
+  }
 });
 
 test('which files are package lists', () => {

@@ -1,9 +1,10 @@
 // Everything that runs on the main PC for one project, put together: the card rules, git, the checks, the merge line and the door for chats and owner.
 import { existsSync } from 'node:fs';
-import { open, readdir, rename, rm } from 'node:fs/promises';
+import { open, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { waits as waitsOf } from '../shared/apps.ts';
 import { Again } from '../shared/again.ts';
+import { renamed } from '../shared/disk.ts';
 import { fold, foldedClash } from '../shared/paths.ts';
 import { makeState, projectId, saveChatKey } from '../shared/state.ts';
 import { Vault } from '../shared/vault.ts';
@@ -75,7 +76,7 @@ export class Coordinator {
       engine,
       now,
       keep: (card, round, sha) => vault.keep(card, round, sha),
-      untouched: (card, round) => this.#untouched(card, round),
+      untouched: (card, round, main) => this.#untouched(card, round, main),
       start: (...handIn) => this.hand.start(...handIn),
     });
     this.desk = new Desk({ engine, orders: hands, now, waits });
@@ -120,9 +121,10 @@ export class Coordinator {
     this.#clock = setInterval(() => this.minute(), MINUTE * 1000);
     this.#changed();
   }
-  /** Whoever waits looks again, the merge line has something to do, and the page and the plan file show it. */
+  /** Whoever waits looks again, checks that nobody needs any more stop, the merge line has something to do, and the page and the plan file show it. */
   #changed(): void {
     this.desk.wake();
+    this.hand.look();
     this.#live.changed();
     this.#lining.ask();
     this.#writing.ask();
@@ -169,12 +171,12 @@ export class Coordinator {
     };
   }
 
-  /** Has nothing that the card needs changed on `main` since its chat started? */
-  async #untouched(card: string, round: number): Promise<boolean> {
+  /** Has nothing that the card needs changed between the start of its chat and this `main`? */
+  async #untouched(card: string, round: number, main: string): Promise<boolean> {
     const start = await this.vault.started(card, round);
-    if (!start) return false;
+    if (!start || !main) return false;
     const { change, rely } = pathsOf(this.engine.db, card),
-      changed = await this.vault.changes(start.main, await this.vault.main());
+      changed = await this.vault.changes(start.main, main);
     return !changed.some((file) => [...change, ...rely].some((path) => foldedClash(path, fold(file.path))));
   }
 }
@@ -191,7 +193,7 @@ async function copyAside(db: Db, dir: string): Promise<void> {
   } finally {
     await handle.close();
   }
-  await rename(draft, copy);
+  await renamed(draft, copy);
   const all = (await readdir(dir)).sort();
   await Promise.all(all.filter((name) => !name.endsWith('.db')).map((name) => rm(path.join(dir, name), { force: true })));
   for (const name of all.filter((name) => name.endsWith('.db')).slice(0, -COPIES)) await rm(path.join(dir, name), { force: true });
