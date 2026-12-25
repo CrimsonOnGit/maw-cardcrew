@@ -1,16 +1,28 @@
 // Folders that must be complete or not there at all.
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const GONE = { recursive: true, force: true, maxRetries: 10, retryDelay: 100 };
+/**
+ * Deletes a folder with everything in it. On Windows another program, such as a virus scanner, may hold a file for a moment, so it is tried for about a second.
+ * The option maxRetries of Node is no help here: it starts anew on every level, so that one held file deep inside takes hours.
+ */
+export async function deleted(dir: string): Promise<void> {
+  for (let tries = 1; ; tries++)
+    try {
+      return await rm(dir, { recursive: true, force: true });
+    } catch (error) {
+      if (tries === 10) throw error;
+      await sleep(100);
+    }
+}
 
 /** Builds a folder under another name and renames it when it is complete. So a folder that is there is complete, and is left alone. */
 export async function makeOnce(dir: string, make: (draft: string) => Promise<void>): Promise<'made' | 'left alone'> {
   if (existsSync(dir)) return 'left alone';
   const draft = `${dir}.new`;
-  await rm(draft, GONE);
+  await deleted(draft);
   await mkdir(draft, { recursive: true });
   await make(draft);
   for (let tries = 1; ; tries++)
@@ -21,6 +33,27 @@ export async function makeOnce(dir: string, make: (draft: string) => Promise<voi
       if (tries === 30) throw error;
       await sleep(100); // on Windows a virus scanner may still be looking at the new files
     }
+}
+
+/** Deletes everything in this folder and returns the path of a new one in it, which is not made yet. If another program still holds an old one, that stays and has another name. */
+export async function emptied(place: string): Promise<string> {
+  const old = await readdir(place).catch((): string[] => []);
+  await Promise.all(old.map((name) => deleted(path.join(place, name)).catch(() => {})));
+  for (let n = 1; ; n++) if (!existsSync(path.join(place, String(n)))) return path.join(place, String(n));
+}
+
+/** The file holds the old text or the new one, whatever happens. */
+export async function writeWhole(file: string, text: string): Promise<void> {
+  const draft = `${file}.new`;
+  await mkdir(path.dirname(file), { recursive: true });
+  const handle = await open(draft, 'w');
+  try {
+    await handle.writeFile(text);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  await rename(draft, file);
 }
 
 /** What a crash has left behind. Only one program works in the vault, so nobody holds them any more. */

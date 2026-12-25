@@ -1,6 +1,7 @@
 // Runs git. Every call is asynchronous, hands over its arguments as a list and never asks anybody anything.
 import { spawn } from 'node:child_process';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
+import { deleted } from './disk.ts';
 
 /** Git failed. The message holds what it said. */
 export class GitFailed extends Error {}
@@ -100,11 +101,11 @@ export async function settingsIn(root: string): Promise<Settings> {
 
 /** The settings that git would give a new project in this place. */
 export async function settingsHere(probe: string): Promise<Settings> {
-  await rm(probe, { recursive: true, force: true, maxRetries: 10 });
+  await deleted(probe);
   await mkdir(probe, { recursive: true });
   await git(['init', '-q', '--template='], { cwd: probe, owner: true });
   const settings = await settingsIn(probe);
-  await rm(probe, { recursive: true, force: true, maxRetries: 10 });
+  await deleted(probe);
   return settings;
 }
 
@@ -123,3 +124,16 @@ export const options = (settings: Settings, more: Record<string, string> = {}): 
   Object.entries({ ...ALWAYS, ...Object.fromEntries(Object.entries(settings).map(([name, value]) => [`core.${name}`, value])), ...more }).flatMap(
     ([name, value]) => ['-c', `${name}=${value}`],
   );
+
+/** Newer versions of git also know hooks that stand in the settings of a person or a project. core.hooksPath does not reach those. */
+export async function withoutHooks(cwd: string): Promise<Record<string, string>> {
+  const { out } = await git(['config', '-z', '--name-only', '--get-regexp', '^hook\\.'], { cwd, owner: true, fine: [1] });
+  const names = [...new Set(parts(out).map((key) => key.slice('hook.'.length, key.lastIndexOf('.'))))];
+  return Object.fromEntries([
+    ['GIT_CONFIG_COUNT', String(names.length)],
+    ...names.flatMap((name, n) => [
+      [`GIT_CONFIG_KEY_${n}`, `hook.${name}.enabled`],
+      [`GIT_CONFIG_VALUE_${n}`, 'false'],
+    ]),
+  ]);
+}

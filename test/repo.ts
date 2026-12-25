@@ -1,5 +1,6 @@
 // A small project with git, and a vault for it, in folders whose names are as awkward as those of real people.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -22,6 +23,17 @@ export async function put(dir: string, files: Record<string, string>): Promise<v
   }
 }
 export const read = (dir: string, file: string): Promise<string> => readFile(path.join(dir, file), 'utf8');
+
+/** Another program that has the file open. */
+export async function hold(file: string): Promise<() => Promise<void>> {
+  const open = `$f = [IO.File]::Open('${file.replaceAll("'", "''")}', 'Open', 'Read', 'ReadWrite'); 'ready'; [Console]::In.ReadLine()`,
+    child = spawn('powershell.exe', ['-NoProfile', '-Command', open], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  await once(child.stdout, 'data');
+  return async () => {
+    child.stdin.end('\n');
+    await once(child, 'exit');
+  };
+}
 
 /** Looks like a key and is none. */
 export const KEY = `const token = "a1B2c3D4e5F6g7H8i9J0k1L2";`;
@@ -56,12 +68,14 @@ async function commitAll(root: string, files: Record<string, string>): Promise<v
 export class Project {
   readonly base: string;
   readonly root: string;
+  readonly vaultDir: string;
   vault!: Vault;
   #folders = 0;
 
-  constructor(base: string) {
+  constructor(base: string, root = path.join(base, "Zoë's 100%25 test project"), vaultDir = path.join(base, 'däta', 'vault.git')) {
     this.base = base;
-    this.root = path.join(base, "Zoë's 100%25 test project");
+    this.root = root;
+    this.vaultDir = vaultDir;
   }
 
   static async make({ files = START, settings = {}, large = false }: Wanted = {}): Promise<Project> {
@@ -81,9 +95,6 @@ export class Project {
     await git(this.root, 'add', '-A');
     if (files['run.sh']) await git(this.root, 'update-index', '--chmod=+x', 'run.sh');
     await git(this.root, 'commit', '-qm', 'start');
-  }
-  get vaultDir(): string {
-    return path.join(this.base, 'däta', 'vault.git');
   }
 
   /** Asks the vault directly, without the code that is tested. */
@@ -137,6 +148,21 @@ export class Project {
       await run(['update-index', '-z', '--index-info'], `${text === null ? '0' : mode} ${blob}\t${file}\0`);
     }
     return run(['commit-tree', await run(['write-tree']), '-p', from, '-m', 'from the other PC']);
+  }
+
+  /** The card lands on `main`, without a check. null removes a file. */
+  async land(files: Record<string, string | Buffer | null>): Promise<string> {
+    const main = await this.vault.main(),
+      merged = await this.vault.merge(main, await this.commit(files), 'C1: test');
+    if (!('sha' in merged) || (await this.vault.move(main, merged.sha)) !== 'moved') throw new Error(JSON.stringify(merged));
+    return merged.sha;
+  }
+  /** A vault of its own for this folder, as it is now. */
+  async another(root: string, branch: string): Promise<Project> {
+    const project = new Project(this.base, root, path.join(this.base, 'däta', `vault ${++this.#folders}.git`));
+    project.vault = await Vault.open(project.vaultDir, root);
+    await project.vault.importProject(root, branch);
+    return project;
   }
 
   async end(): Promise<void> {
