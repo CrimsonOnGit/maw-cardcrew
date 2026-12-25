@@ -1,0 +1,24 @@
+{
+  "cards": [
+    {
+      "id": "C13",
+      "title": "Fixed exchange rates",
+      "feature": "money",
+      "goal": "Return exchange rates that are written down in the project.",
+      "context": "Fixed rates work without a connection, and a date says how old they are.",
+      "change": [
+        "lib/rates.js",
+        "test/rates.test.js"
+      ],
+      "rely_on": [],
+      "after": [],
+      "done_when": [
+        "rate('EUR', 'USD') returns 1.25",
+        "a currency without a rate throws an Error that names it",
+        "ratesFrom says from which day the rates are"
+      ],
+      "check": "node --test test/rates.test.js",
+      "replaces": "C10"
+    }
+  ]
+}

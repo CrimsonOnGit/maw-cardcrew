@@ -1,0 +1,328 @@
+{
+  "features": [
+    {
+      "id": "cli",
+      "title": "Command line",
+      "finish": "C05",
+      "try": {
+        "say": "Convert 5 km to m. It shows 5000 m.",
+        "run": "node cli.js 5 km m",
+        "steps": [
+          "Run node cli.js 5 km m. It shows 5000 m.",
+          "Run node cli.js 2,5 kg g. It shows 2500 g.",
+          "Run node cli.js 5 km xx. It says that it does not know xx."
+        ]
+      }
+    },
+    {
+      "id": "table",
+      "title": "Tables",
+      "finish": "C08",
+      "try": {
+        "say": "Show a table from km to m.",
+        "run": "node table.js km m 1 5",
+        "steps": [
+          "Run node table.js km m 1 5. It shows five lines, from 1 km = 1000 m to 5 km = 5000 m.",
+          "Run node table.js cm km 1 2. It shows 0.00001 km and 0.00002 km, without a long tail."
+        ]
+      }
+    },
+    {
+      "id": "money",
+      "title": "Currencies",
+      "finish": "C11",
+      "try": {
+        "say": "Convert 10 euros to US dollars.",
+        "run": "node money.js 10 EUR USD",
+        "steps": [
+          "Run node money.js 10 EUR USD. It shows an amount in US dollar.",
+          "Run node money.js 10 EUR XXX. It says that there is no rate for XXX."
+        ]
+      }
+    },
+    {
+      "id": "units",
+      "title": "List of units",
+      "finish": "C12",
+      "try": {
+        "say": "Show all units.",
+        "run": "node units.js",
+        "steps": [
+          "Run node units.js. It shows one line for length and one for weight."
+        ]
+      }
+    }
+  ],
+  "later": [
+    "A small web page for the converter"
+  ],
+  "for_owner": [],
+  "cards": [
+    {
+      "id": "C01",
+      "title": "Length converter",
+      "feature": "cli",
+      "goal": "Convert lengths between km, m and cm.",
+      "context": "Lengths are what people convert most.",
+      "change": [
+        "lib/length.js",
+        "test/length.test.js"
+      ],
+      "rely_on": [],
+      "after": [],
+      "done_when": [
+        "convert(5, 'km', 'm') returns 5000",
+        "an unknown unit throws an Error that names the unit",
+        "units is the list of all units"
+      ],
+      "check": "node --test test/length.test.js"
+    },
+    {
+      "id": "C02",
+      "title": "Weight converter",
+      "feature": "cli",
+      "goal": "Convert weights between t, kg and g.",
+      "context": "Cooks and travellers need weights.",
+      "change": [
+        "lib/weight.js",
+        "test/weight.test.js"
+      ],
+      "rely_on": [],
+      "after": [],
+      "done_when": [
+        "convert(2, 'kg', 'g') returns 2000",
+        "an unknown unit throws an Error that names the unit",
+        "units is the list of all units"
+      ],
+      "check": "node --test test/weight.test.js"
+    },
+    {
+      "id": "C03",
+      "title": "Temperature converter",
+      "feature": "cli",
+      "goal": "Convert temperatures between C, F and K.",
+      "context": "Recipes and weather reports use different units.",
+      "change": [
+        "lib/temperature.js",
+        "test/temperature.test.js"
+      ],
+      "rely_on": [],
+      "after": [],
+      "done_when": [
+        "convert(100, 'C', 'F') returns 212",
+        "an unknown unit throws an Error that names the unit",
+        "units is the list of all units"
+      ],
+      "check": "node --test test/temperature.test.js"
+    },
+    {
+      "id": "C04",
+      "title": "Numbers as people type them",
+      "feature": "cli",
+      "goal": "Read numbers with a point or a comma.",
+      "context": "In many countries people type 1,5 and not 1.5.",
+      "change": [
+        "lib/number.js",
+        "test/number.test.js"
+      ],
+      "rely_on": [],
+      "after": [],
+      "done_when": [
+        "readNumber('1,5') and readNumber('1.5') return 1.5",
+        "text that is no number throws an Error that names it"
+      ],
+      "check": "node --test test/number.test.js"
+    },
+    {
+      "id": "C05",
+      "title": "Wire the command line",
+      "feature": "cli",
+      "goal": "Make all converters usable from the command line.",
+      "context": "Without it nobody can use the converters.",
+      "change": [
+        "cli.js",
+        "test/cli.test.js"
+      ],
+      "rely_on": [
+        "lib/length.js",
+        "lib/weight.js",
+        "lib/temperature.js",
+        "lib/number.js"
+      ],
+      "after": [
+        "C01",
+        "C02",
+        "C03",
+        "C04"
+      ],
+      "done_when": [
+        "node cli.js 5 km m prints exactly: 5000 m",
+        "node cli.js 5 km xx exits with code 1 and names xx"
+      ],
+      "check": "node --test test/cli.test.js",
+      "proof": {
+        "run": "node cli.js 5 km m",
+        "expect": "5000 m"
+      }
+    },
+    {
+      "id": "C06",
+      "title": "Rows of a table",
+      "feature": "table",
+      "goal": "Work out one row for every whole number in a range.",
+      "context": "A table saves typing the same command again and again.",
+      "change": [
+        "lib/table.js",
+        "test/table.test.js"
+      ],
+      "rely_on": [
+        "lib/length.js"
+      ],
+      "after": [
+        "C01"
+      ],
+      "done_when": [
+        "rows('km', 'm', 1, 3) returns [[1, 1000], [2, 2000], [3, 3000]]"
+      ],
+      "check": "node --test test/table.test.js"
+    },
+    {
+      "id": "C07",
+      "title": "Rounding",
+      "feature": "table",
+      "goal": "Round results so that no long tail shows.",
+      "context": "0.30000000000000004 looks like a mistake.",
+      "change": [
+        "lib/round.js",
+        "test/round.test.js"
+      ],
+      "rely_on": [],
+      "after": [],
+      "done_when": [
+        "round(0.1 + 0.2) returns 0.3",
+        "round(5000) returns 5000"
+      ],
+      "check": "node --test test/round.test.js"
+    },
+    {
+      "id": "C08",
+      "title": "Show the table",
+      "feature": "table",
+      "goal": "Print a table on the command line.",
+      "context": "This is what people see of the table.",
+      "change": [
+        "table.js",
+        "test/table-command.test.js"
+      ],
+      "rely_on": [
+        "lib/table.js",
+        "lib/round.js"
+      ],
+      "after": [
+        "C06",
+        "C07"
+      ],
+      "done_when": [
+        "node table.js km m 2 2 prints exactly: 2 km = 2000 m",
+        "node table.js km xx exits with code 1 and names xx"
+      ],
+      "check": "node --test test/table-command.test.js",
+      "proof": {
+        "run": "node table.js km m 2 2",
+        "expect": "2 km = 2000 m"
+      }
+    },
+    {
+      "id": "C09",
+      "title": "Names of currencies",
+      "feature": "money",
+      "goal": "Know the full names of EUR, USD and GBP.",
+      "context": "US dollar is easier to read than USD.",
+      "change": [
+        "lib/currencies.js",
+        "test/currencies.test.js"
+      ],
+      "rely_on": [],
+      "after": [],
+      "done_when": [
+        "currencyName('USD') returns US dollar",
+        "an unknown code throws an Error that names it"
+      ],
+      "check": "node --test test/currencies.test.js"
+    },
+    {
+      "id": "C10",
+      "title": "Exchange rates of today",
+      "feature": "money",
+      "goal": "Return the exchange rate of today.",
+      "context": "People want to know what their money is worth now.",
+      "change": [
+        "lib/rates.js",
+        "test/rates.test.js"
+      ],
+      "rely_on": [],
+      "after": [],
+      "done_when": [
+        "rate('EUR', 'USD') returns the rate of today",
+        "the rate is never older than one day",
+        "the test passes without a connection to the internet"
+      ],
+      "check": "node --test test/rates.test.js"
+    },
+    {
+      "id": "C11",
+      "title": "Convert money",
+      "feature": "money",
+      "goal": "Convert an amount from one currency to another.",
+      "context": "This is what people see of the currencies.",
+      "change": [
+        "money.js",
+        "test/money.test.js"
+      ],
+      "rely_on": [
+        "lib/currencies.js",
+        "lib/rates.js"
+      ],
+      "after": [
+        "C09",
+        "C10"
+      ],
+      "done_when": [
+        "node money.js 10 EUR USD prints the amount with two decimals and the name of the currency",
+        "an unknown code ends with code 1 and is named"
+      ],
+      "check": "node --test test/money.test.js",
+      "proof": {
+        "run": "node money.js 10 EUR USD",
+        "expect": "US dollar"
+      }
+    },
+    {
+      "id": "C12",
+      "title": "Show all units",
+      "feature": "units",
+      "goal": "List the units of length and weight.",
+      "context": "Without a list people have to guess what works.",
+      "change": [
+        "units.js",
+        "test/units.test.js"
+      ],
+      "rely_on": [
+        "lib/length.js",
+        "lib/weight.js"
+      ],
+      "after": [
+        "C01",
+        "C02"
+      ],
+      "done_when": [
+        "node units.js prints exactly: Length: km, m, cm and then Weight: t, kg, g"
+      ],
+      "check": "node --test test/units.test.js",
+      "proof": {
+        "run": "node units.js",
+        "expect": "Length: km, m, cm"
+      }
+    }
+  ]
+}

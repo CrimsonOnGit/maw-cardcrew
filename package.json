@@ -1,0 +1,27 @@
+{
+  "name": "maw-cardcrew",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Several AI chats build one project together, card by card, and you decide what counts.",
+  "type": "module",
+  "bin": {
+    "maw-cardcrew": "dist/cli/main.js"
+  },
+  "files": [
+    "dist/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "types": "tsc -p tsconfig.json",
+    "test": "npm run types && node --test \"test/**/*.test.ts\"",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}
