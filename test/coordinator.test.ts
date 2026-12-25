@@ -138,6 +138,7 @@ test(
     async (site) => {
       const maple = await site.join(),
         answer = maple.say('next');
+      await site.until(() => site.c.engine.db.has('select 1 from chats where idle_since is not null')); // on a busy PC the question takes a moment
       for (let minutes = 0; minutes < 181; minutes++) {
         site.now += 60;
         site.c.minute();

@@ -3,12 +3,16 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+const CLOSED = JSON.stringify({ private: true, description: 'Not part of the project. It keeps npm from using the package.json further up.' }) + '\n';
+
 /** npm looks further up until it finds a package.json. It must not run what the owner's says, and not install anything there. */
 export async function closeOff(root: string, dir: string): Promise<void> {
   const own = path.join(dir, 'package.json');
   if (existsSync(own) || !['package.json', 'node_modules'].some((name) => existsSync(path.join(root, name)))) return;
-  await writeFile(own, JSON.stringify({ private: true, description: 'Not part of the project. It keeps npm from using the package.json further up.' }) + '\n');
+  await writeFile(own, CLOSED);
 }
+/** Is the package.json of this folder still the one that closeOff has put there? */
+export const isClosedOff = async (dir: string): Promise<boolean> => (await readFile(path.join(dir, 'package.json'), 'utf8').catch(() => '')) === CLOSED;
 
 interface Link {
   /** The name of the package. */

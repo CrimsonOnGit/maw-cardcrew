@@ -3,6 +3,7 @@ import type { Stats } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { isClosedOff } from './apart.ts';
 import { looksLikeKey } from './clean.ts';
 import { GitFailed, parts } from './git.ts';
 import { sizesOf } from './look.ts';
@@ -47,6 +48,13 @@ export interface Taken {
 export const MOST_BYTES = 50 * 1024 * 1024;
 /** The crew's own files in a chat's folder: its notes and the two launchers. No chat hands them in. */
 const isOurs = (file: string): boolean => /^(\.cardcrew\/|crew$|crew\.cmd$)/i.test(file);
+/** What lies in its folder without being its work: these files, the package.json that closes the folder off, and installed packages, unless the card names them. */
+async function notItsWork(dir: string, card: HandIn): Promise<(file: string) => boolean> {
+  const closed = await isClosedOff(dir),
+    installed = (file: string): boolean => /^node_modules(\/|$)/i.test(file),
+    named = card.files.some((file) => installed(file.replace(/^(\.[\\/])+/, '')));
+  return (file) => isOurs(file) || (closed && file === 'package.json') || (!named && installed(file));
+}
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 const isOn = (card: HandIn, file: string): boolean => covers(card.files, file.replace(CONTROL, '_'), card.protected);
 const isBadName = (file: string): boolean => badPath(file) !== null || file.includes('\\') || unstorable(file);
@@ -67,15 +75,16 @@ export async function take(vault: Vault, dir: string, card: HandIn): Promise<Tak
 
 function takeOnce(vault: Vault, dir: string, card: HandIn): Promise<Taken> {
   return vault.compare(dir, card.start, async (run) => {
-    const list = async (...args: string[]): Promise<string[]> => parts((await run([...args, '-z'])).out),
-      ofTheChat = async (...args: string[]): Promise<string[]> => (await list(...args)).filter((file) => !isOurs(file));
+    const ours = await notItsWork(dir, card),
+      list = async (...args: string[]): Promise<string[]> => parts((await run([...args, '-z'])).out),
+      ofTheChat = async (...args: string[]): Promise<string[]> => (await list(...args)).filter((file) => !ours(file));
     const [changed, fresh, hidden] = await Promise.all([
       list('diff-files', '--name-only'),
       ofTheChat('ls-files', '--others', '--exclude-standard'),
       ofTheChat('ls-files', '--others', '--ignored', '--exclude-standard', '--directory'),
     ]);
     const seen = [...new Set([...changed, ...fresh])], // first what may be gone, then what may take its place
-      byName = await listedAndIgnored(dir, card, seen, () => list('ls-files', '--cached')),
+      byName = await listedAndIgnored(dir, card, seen, ours, () => list('ls-files', '--cached')),
       left = seen.filter((file) => !isOn(card, file)),
       { good, trouble } = await lookAt(dir, [...seen.filter((file) => isOn(card, file)), ...byName], new Set(changed), left);
 
@@ -99,12 +108,12 @@ function takeOnce(vault: Vault, dir: string, card: HandIn): Promise<Taken> {
 }
 
 /** Files that the card names one by one, although git ignores them. */
-async function listedAndIgnored(dir: string, card: HandIn, seen: string[], known: () => Promise<string[]>): Promise<string[]> {
+async function listedAndIgnored(dir: string, card: HandIn, seen: string[], ours: (file: string) => boolean, known: () => Promise<string[]>): Promise<string[]> {
   const already = new Set(seen.map((file) => fold(file.replace(CONTROL, '_'))));
   const candidates: string[] = [];
   for (const file of card.files) {
     const name = file.replaceAll('\\', '/').replace(/^(\.\/)+/, '');
-    if (/^\.?$|\/$/.test(name) || already.has(fold(name)) || isOurs(name)) continue;
+    if (/^\.?$|\/$/.test(name) || already.has(fold(name)) || ours(name)) continue;
     const there = await look(path.join(dir, name));
     if (there && !there.isDirectory()) candidates.push(name);
   }
