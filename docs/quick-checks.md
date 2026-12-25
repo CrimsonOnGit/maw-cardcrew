@@ -2,22 +2,41 @@
 
 ## 0.1 Freebuff with DeepSeek
 
-Not run yet.
+Run on 25 December 2026 with four chats: one alone, then three at the same time. Model, as the owner believes: DeepSeek V4.1 Flash. The effort can be raised to Max; these chats ran at the usual one.
 
 | Question | Answer |
 |---|---|
-| Does a chat run the join line, change a file in a hidden folder, and go on after a finished card? | |
-| Which shell runs the command? | |
-| What happens to a command of 25, 100 and 240 seconds? | |
-| How many DeepSeek tabs run at once? | |
-| Which setting stops the questions before every command? | |
+| Does a chat run the join line, change a file in a hidden folder, and go on after a finished card? | Yes, all four. All 20 cards were right at the first hand-in, and nobody worked in the wrong folder. |
+| Which shell runs the command? | Git Bash (UCRT64): `sh < bash < bash < bun < Freebuff.exe` |
+| What happens to a command of 25, 100 and 240 seconds? | All four chats waited to the end each time and read the answer. |
+| How many DeepSeek tabs run at once? | Three were seen working at once. The owner says five are possible. |
+| Which setting stops the questions before every command? | None needed. The owner only pasted the line. |
+
+The first change to a file came 2 to 9 seconds after a card was dealt.
+
+At least one chat was first opened in another folder. It found no `.cardcrew`, said so and stopped. The page should show the project folder next to the line to paste.
 
 ## 0.2 Serveo
 
-Not run yet with a link. Known so far (25 December 2026):
+Run on 25 December 2026 over a random address, on this PC and on the owner's phone (asked to use mobile data).
+
+| | PC | Phone |
+|---|---|---|
+| Delay of a live event, usual / worst | 57 / 75 ms | 77 / 121 ms |
+| Live events before the stream broke | 9 | 9 |
+| Asking every 2 seconds, usual / worst | 110 / 183 ms | 168 / 448 ms |
+
+**Serveo cuts every answer after about 10 seconds**, even while data flows. Measured with curl: 10.4 s twice over Serveo, while the same stream ran for the full 25 s without it. So over the public link the page asks every 2 seconds. On the same PC a stream is fine.
+
+Known besides:
 
 - Serveo answers on ports 22 and 443. Its ed25519 key has the fingerprint it publishes.
 - It closes the connection to `ssh-keyscan`. One empty `ssh` connection with `StrictHostKeyChecking=accept-new` fetches the key instead; the fingerprint is compared before anything is opened.
+
+- `BatchMode=yes` must not be used for the tunnel. Serveo refuses `publickey` even for a registered key and then lets you in through `keyboard-interactive`, which BatchMode switches off. The result is "Permission denied".
+- Reserved addresses look like `<name>.serveousercontent.com`.
+- After a link ends abruptly, Serveo can refuse the reserved address for a while ("remote port forwarding failed"). Here it was refused for more than 10 minutes and worked again later. A random address works meanwhile. The program must keep trying and say so, instead of giving up.
+- An address without a link answers 502, just like one that is taken, so 502 says nothing about who holds it.
 
 ## 0.3 The two PCs
 
