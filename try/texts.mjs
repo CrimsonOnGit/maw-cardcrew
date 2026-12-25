@@ -8,7 +8,7 @@ export const T = {
   join: (n, root, more = '') => `You are ${short(n)}, in commands ${n}. You have joined the crew.
 
 How it works
-1. After every command, do what the answer says, then run the command it names. Go on like this until an answer says that you may stop. A finished card is not the end: the answer already holds your next job. Do not stop to report, and do not ask whether to go on.
+1. After every command, do what the answer says, then run the command it names. Go on until an answer says that you may stop. A finished card is not the end. Without a job, keep running the command, for hours if need be. Do not stop to report or to ask.
 2. You get one job at a time. Each job has its own folder. Change only the files the job lists, and only in that folder.
 3. Do not use git. The crew tool saves your work.
 4. Never say that something works unless you ran it.
@@ -81,7 +81,7 @@ How to write a card
 10. "done_when" has 1 to 5 lines that another chat can check by running something. Write the exact expected result.
 11. If one card calls what another builds, write the exact name, inputs and result into both.
 12. "check" is a quick command that tests this card only, run in the project folder. If only reading can judge the card, write "check": "review only".
-13. Every feature ends with one card, its "finish". It waits for the other cards of its feature, connects them to the product, and has a "proof": a command that uses the real product, and a text its output must contain, tomorrow as well as today: no dates, random numbers or network. "try" tells your user in one sentence how to see the feature work, with a command if there is one.
+13. Every feature ends with one card, its "finish". It waits for the other cards of its feature, connects them to the product, and has a "proof": a command that uses the real product, and a text its output must contain, today and later: no dates, random numbers or network. "try" has "say" (one sentence), "run" (if a command is needed) and 2 to 6 plain "steps": what your user does and sees.
 14. A card that repairs a bug also has "bug": {"steps": "how to see it", "expected": "...", "actual": "...", "cause": "file, function, and why it happens", "cause_is": "confirmed"}. See the bug yourself first. If you are not sure of the cause, write "suspected".
 15. If your plan changes what a guide or README describes, plan that change too.
 16. What only your user can do, such as adding a file or an account, goes under "for_owner".
@@ -121,7 +121,7 @@ What your user says:
 ${B(r.goal)}${T.answer(r)}
 
 First find the cause in ${r.project}: do what your user did, see it happen, and look for the place. Do not change anything there.
-Then write only new cards into ${file}, in the usual format: {"features": [{"id": "${r.feature.id}", "title": "${r.feature.title}", "finish": "<the last new card>", "try": { ... }}], "cards": [ ... ]}. The card that repairs it needs "bug" (rule 14). The new finish card needs a proof that fails today and passes when the problem is gone.${T.around(r)}
+Then write only new cards into ${file}, in the usual format: {"features": [{"id": "${r.feature.id}", "title": "${r.feature.title}", "finish": "<the last new card>", "try": { ... }}], "cards": [ ... ]}. The card that repairs it needs "bug" (rule 14). The new finish card needs a proof that fails today and passes when the problem is gone. The first of the "steps" checks what your user reported.${T.around(r)}
 
 ${T.cut}
 

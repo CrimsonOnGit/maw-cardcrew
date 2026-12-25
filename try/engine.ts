@@ -187,7 +187,9 @@ export class Engine {
     })();
   }
   /** Everything is finished, main is fine, nothing is planned, nothing waits for the owner's yes, and no goal has anything left for later. While the owner tries a prototype the chats wait, so that they are still there for the next stage. */
-  private nothingLeft(): boolean { return !this.flag('broken') && !this.one("select 1 x from cards where state not in ('done','replaced')") && !this.one('select 1 x from proposal') && !this.one("select 1 x from wishes where state='open'") && !this.one('select 1 x from later'); }
+  /** The owner still has something to try: until then nothing is finished, because the answer may be a repair. */
+  trying: () => boolean = () => false;
+  private nothingLeft(): boolean { return !this.trying() && !this.flag('broken') && !this.one("select 1 x from cards where state not in ('done','replaced')") && !this.one('select 1 x from proposal') && !this.one("select 1 x from wishes where state='open'") && !this.one('select 1 x from later'); }
   private home(agent: string): Job { this.run('update agents set idle=0, parked=1 where id=?', agent); return { kind: 'done' }; }
   private deal(c: any, agent: string, kind: string, t: number, now: number) { this.run('update agents set idle=0 where id=?', agent); this.run('insert into jobs(card,agent,kind,try,last,since) values(?,?,?,?,?,?)', c.id, agent, kind, t, now, now); this.run('insert into dealt(card,try,agent,kind) values(?,?,?,?)', c.id, t, agent, kind); this.ev(now, `${kind}.started`, c.id, agent); }
 
