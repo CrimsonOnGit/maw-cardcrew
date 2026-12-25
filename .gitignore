@@ -1,0 +1,4 @@
+node_modules/
+dist/
+/try/.state/
+/quick/.local/
