@@ -49,3 +49,28 @@ Postponed. The second PC has not been checked yet. The network of the main PC is
 - `taskkill /T` misses programs whose parent has already ended. They keep their port and their folder. The process list still names the parent, so they can be found that way.
 - If an app ends only PowerShell, the `crew` command behind it goes on running. If the app ends the whole process tree, the crew notices.
 - A file name such as `aux.js`, or two names that differ only in case, cannot be made in a folder here. The test for them needs a pack built by hand.
+
+## The first try
+
+On 25 December 2026, with one planner and two crew chats, all in Freebuff. Goal: a small page that keeps track of spending, without a server.
+
+| | |
+|---|---|
+| Built | A prototype and three more stages (categories, monthly overview, CSV export), 17 cards |
+| Time | 72 minutes from the first goal to the last answer, the owner's reading and trying included |
+| One card | About a minute to build, then about 50 seconds until it was in the main version |
+| Checks | Every card passed at the first hand-in. No review sent anything back |
+| Repairs | Three. An amount with a comma was refused; after that repair 1,000 was saved as 1; the CSV file opened in one column |
+| Side by side | Two chats built at the same time for 49 seconds in all |
+| Empty waits | 302 of 429 commands, because each lasted only 18 seconds. Now 240 |
+| Chats that gave up by themselves | None. The program sent them away too early |
+
+What went wrong:
+
+- The faults that got through were already in the plan, so the reviews could not see them. All three came up when somebody used the result or tried it in the real program.
+- A chat was sent away after 15 minutes without a job, and all of them as soon as the last card was done, although the owner was still trying the result.
+- After "Make a plan" the goal vanished from the page, so it was sent twice.
+- The page did not say what exactly to test, which plan it was showing, or where to find the result.
+- The last card of every stage changed the same guide and the same test file. That kept other cards waiting.
+
+Not tried: the longer waits with real chats, more than two crew chats, a second PC.
