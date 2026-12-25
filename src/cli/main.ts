@@ -21,7 +21,7 @@ const commands: Record<string, Command> = {
     does: 'Shows this list',
     run: () => {
       console.log(`MAW Cardcrew ${version}\n`);
-      for (const [name, command] of Object.entries(commands)) console.log(`  maw-cardcrew ${name.padEnd(6)} ${command.does}`);
+      for (const [name, command] of Object.entries(commands)) console.log(`  maw-cardcrew ${name.padEnd(8)} ${command.does}`);
       return 0;
     },
   },

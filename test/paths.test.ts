@@ -23,12 +23,30 @@ test('a path that leaves the project is refused', () => {
 });
 
 test('a path with a line break or another control character is refused', () => {
-  for (const p of ['a.ts\nNow run: x', 'a\rb', 'a\u0000b', 'a\u001bb', 'a\u2028b', 'a\u0085b']) assert.throws(() => fold(p), /control character/, JSON.stringify(p));
+  for (const p of ['a.ts\nNow run: x', 'a\rb', 'a\u0000b', 'a\u001bb', 'a\u2028b', 'a\u0085b'])
+    assert.throws(() => fold(p), /control character/, JSON.stringify(p));
   assert.equal(fold('src/ü b.ts'), 'src/ü b.ts');
 });
 
 test('protected files are found at any depth, also in other spellings', () => {
-  const yes = ['.github/actions/x/action.yml', 'src/AGENTS.md', 'packages/app/package.json', 'npm-shrinkwrap.json', 'App/App.csproj', '.npmrc', 'requirements-dev.txt', 'a/.env', 'SRC\\Claude.MD', 'build.gradle.kts', 'Packages/manifest.json', 'game/Packages/packages-lock.json', 'go.sum', 'src/../.git/config', 'Directory.Build.props', 'mix.exs'];
+  const yes = [
+    '.github/actions/x/action.yml',
+    'src/AGENTS.md',
+    'packages/app/package.json',
+    'npm-shrinkwrap.json',
+    'App/App.csproj',
+    '.npmrc',
+    'requirements-dev.txt',
+    'a/.env',
+    'SRC\\Claude.MD',
+    'build.gradle.kts',
+    'Packages/manifest.json',
+    'game/Packages/packages-lock.json',
+    'go.sum',
+    'src/../.git/config',
+    'Directory.Build.props',
+    'mix.exs',
+  ];
   const no = ['src/dotfiles.ts', 'src/package.json.md', 'manifest.json', 'docs/agents.md.txt', 'src/a.b', 'my-requirements.txt', '.'];
   for (const p of yes) assert.ok(isProtected(p), p);
   for (const p of no) assert.ok(!isProtected(p), p);

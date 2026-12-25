@@ -7,10 +7,11 @@ function folderPattern(folder: string): string {
   let pattern = drive ? `(?:${drive}:|[\\\\/]${drive}(?=[\\\\/]))` : '';
   for (const part of (drive ? clean.slice(2) : clean).split(/([\\/]+)/)) {
     if (/^[\\/]/.test(part)) pattern += '[\\\\/]+';
-    else for (const letter of part) {
-      const coded = encodeURIComponent(letter);
-      pattern += coded === letter ? quote(letter) : `(?:${quote(letter)}|${coded})`;
-    }
+    else
+      for (const letter of part) {
+        const coded = encodeURIComponent(letter);
+        pattern += coded === letter ? quote(letter) : `(?:${quote(letter)}|${coded})`;
+      }
   }
   return `(?<![\\p{L}\\p{N}_.-])${pattern}(?![\\p{L}\\p{N}_-])`;
 }
@@ -36,7 +37,10 @@ function tidy(text: string, names: string[], root: string): string {
 
 /** The bar shows who speaks: every line that does not come from MAW Cardcrew starts with it. names: the full names of all chats. root: the project folder. */
 export function bar(text: string, names: string[], root: string): string {
-  return tidy(text, names, root).split('\n').map((line) => '| ' + line).join('\n');
+  return tidy(text, names, root)
+    .split('\n')
+    .map((line) => '| ' + line)
+    .join('\n');
 }
 
 /** For the change in a review: only the bar is added, after everything that some program takes for the end of a line. */
@@ -62,10 +66,12 @@ const TOKENS = [
 const ADDRESS = /(:\/\/[^\s/:@?#]*:)(?![${<*]|%[({s])[^\s/@?#]+@/g;
 
 /** A long value behind a name such as password, secret or token. */
-const NAMED = /((?:password|passwd|passphrase|pwd|secret|token|credential|authorization|(?:api|access|private)[_-]?key)[\w-]*["']?\s*(?:=>|:=|[:=])\s*["'`]?(?:(?:bearer|basic)\s+)?)([A-Za-z0-9+/_=.~-]{16,})/gi;
+const NAMED =
+  /((?:password|passwd|passphrase|pwd|secret|token|credential|authorization|(?:api|access|private)[_-]?key)[\w-]*["']?\s*(?:=>|:=|[:=])\s*["'`]?(?:(?:bearer|basic)\s+)?)([A-Za-z0-9+/_=.~-]{16,})/gi;
 
 /** Letters and digits take turns in a random value. Words and names have their digits in one place. */
-const random = (value: string): boolean => (value.match(/\d+/g)?.length ?? 0) >= 2 && !/^\d+\.\d+\./.test(value) && (value.match(/\d(?=\D)|\D(?=\d)/g)?.length ?? 0) >= 4;
+const random = (value: string): boolean =>
+  (value.match(/\d+/g)?.length ?? 0) >= 2 && !/^\d+\.\d+\./.test(value) && (value.match(/\d(?=\D)|\D(?=\d)/g)?.length ?? 0) >= 4;
 
 function removeKeys(text: string): string {
   let shown = text;

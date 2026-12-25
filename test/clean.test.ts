@@ -3,7 +3,11 @@ import { test } from 'node:test';
 import { bar, barOnly, blankKeys, looksLikeKey } from '../src/shared/clean.ts';
 
 /** Text behind the bar, without the bar. */
-const inside = (text: string, names: string[] = [], root = '') => bar(text, names, root).split('\n').map((l) => l.slice(2)).join('\n');
+const inside = (text: string, names: string[] = [], root = '') =>
+  bar(text, names, root)
+    .split('\n')
+    .map((l) => l.slice(2))
+    .join('\n');
 
 test('a failing Node test keeps every line, file name and line number', () => {
   const text = `not ok 1 - adds
@@ -19,7 +23,8 @@ test('a failing Node test keeps every line, file name and line number', () => {
 });
 
 test('so does a failing Python test on Windows', () => {
-  const text = 'Traceback (most recent call last):\n  File "C:\\Users\\Zoë\\My Project\\.cardcrew\\work\\C02-3\\notes\\cli.py", line 7, in <module>\nValueError: x';
+  const text =
+    'Traceback (most recent call last):\n  File "C:\\Users\\Zoë\\My Project\\.cardcrew\\work\\C02-3\\notes\\cli.py", line 7, in <module>\nValueError: x';
   assert.equal(inside(text, [], 'C:/Users/Zoë/My Project'), 'Traceback (most recent call last):\n  File "notes\\cli.py", line 7, in <module>\nValueError: x');
 });
 
@@ -30,11 +35,15 @@ test('the project folder is found in every spelling that programs use', () => {
     "c:\\\\My #1 (new) [x] projects\\\\Zoë's app",
     "/c/My #1 (new) [x] projects/Zoë's app",
     "file:///C:/My%20%231%20(new)%20[x]%20projects/Zo%C3%AB's%20app",
-  ]) assert.match(inside(`at ${p}/.cardcrew/work/C1-1/a.js:3`, [], root), /^at (file:\/*)?a\.js:3$/, p);
+  ])
+    assert.match(inside(`at ${p}/.cardcrew/work/C1-1/a.js:3`, [], root), /^at (file:\/*)?a\.js:3$/, p);
 });
 
 test('a reason that names a card folder survives', () => {
-  assert.equal(inside('data/quotes.txt is missing from .cardcrew/work/C90-2 and from the project.'), 'data/quotes.txt is missing from .cardcrew/work/C90-2 and from the project.');
+  assert.equal(
+    inside('data/quotes.txt is missing from .cardcrew/work/C90-2 and from the project.'),
+    'data/quotes.txt is missing from .cardcrew/work/C90-2 and from the project.',
+  );
   assert.equal(inside('Error in /home/zoe/My Project/.cardcrew/work/C1-1/a.js:3 near line 3', [], '/home/zoe/My Project'), 'Error in a.js:3 near line 3');
 });
 
@@ -121,7 +130,8 @@ test('keys are blanked, everything around them stays', () => {
 });
 
 test('a private key goes as a whole, also if its end is missing', () => {
-  const start = `-----BEGIN ${'OPENSSH PRIVATE KEY'}-----`, end = `-----END ${'OPENSSH PRIVATE KEY'}-----`;
+  const start = `-----BEGIN ${'OPENSSH PRIVATE KEY'}-----`,
+    end = `-----END ${'OPENSSH PRIVATE KEY'}-----`;
   assert.equal(blankKeys(`a\n${start}\nabc\ndef\n${end}\nb`, ''), 'a\n[key removed]\nb');
   assert.equal(blankKeys(`a\n${start}\nabc\ndef`, ''), 'a\n[key removed]');
 });

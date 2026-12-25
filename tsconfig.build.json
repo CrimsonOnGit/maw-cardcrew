@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": false,
     "rewriteRelativeImportExtensions": true,
     "noEmit": false,

@@ -20,7 +20,10 @@ test('the start command has its source file', () => {
 
 test('every command in the README exists', () => {
   const blocks = [...read('README.md').matchAll(/```sh\r?\n([\s\S]*?)```/g)].map((m) => m[1]!);
-  const lines = blocks.flatMap((b) => b.split('\n')).map((l) => l.trim()).filter(Boolean);
+  const lines = blocks
+    .flatMap((b) => b.split('\n'))
+    .map((l) => l.trim())
+    .filter(Boolean);
   assert.ok(lines.length >= 5);
   const listed = [...main('help').stdout.matchAll(/^ {2}maw-cardcrew (\S+)/gm)].map((m) => m[1]);
   for (const line of lines) {
