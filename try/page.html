@@ -50,7 +50,7 @@
 
 <section>
   <h2>Lines to paste</h2>
-  <p>Open every chat <strong>in the project folder</strong>, then paste.</p>
+  <p>Open every chat <strong>in this folder</strong>, then paste. In any other folder a chat does not find the crew.</p><code class="line" id="line-folder"></code>
   <h3>Your planner: one, in your strongest chat</h3><code class="line" id="line-planner"></code><button id="copy-planner">Copy the planner line</button>
   <h3>Your crew: the same line in two or three other chats</h3><code class="line" id="line-crew"></code><button id="copy-crew">Copy the crew line</button>
   <p class="quiet">Paste a line only once into each chat. To wake a chat, write <strong>continue</strong> in it.</p>
@@ -126,7 +126,7 @@ const show = (p) => { now = p; $('where').textContent = `${p.project}${p.check ?
   if (stageGoal) { $('stage-title').textContent = first && !ready ? 'The prototype is ready' : 'The next stage can be planned'; $('stage-say').textContent = first && !ready ? 'Try its features first. If you want to go on without trying, you can plan the next stage at once.' : `Next: ${ready.later[0]}`; $('stage').textContent = first && !ready ? 'Go on without trying' : 'Plan the next stage'; }
   const n = needs(p); draw('needs', n, () => n.length ? list(n) : h('p', 'Nothing right now.')); $('needs-title').textContent = n.length ? `Needs you (${n.length})` : 'Needs you'; $('needs-box').classList.toggle('ask', n.length > 0); document.title = `${n.length ? `(${n.length}) ` : ''}MAW Cardcrew trial`;
   $('plan-box').hidden = !p.plan; if (p.plan) draw('plan', p.plan, () => plan(p)); draw('features', p.features, () => features(p)); $('later-box').hidden = !p.goals.some((g) => g.later.length); draw('later', p.goals, () => later(p)); draw('cards', p.cards, () => cards(p)); draw('chats', [p.chats.map((c) => ({ ...c, ago: ago(c.ago), sign: 0 })), p.asks.wake], () => chats(p));
-  const tail = 'in the terminal, then do exactly what it tells you until it says you are done.'; $('line-planner').textContent = `Plan for my crew: run \`./.cardcrew/crew join ${p.codes.planner}\` ${tail}`; $('line-crew').textContent = `Join my crew: run \`./.cardcrew/crew join ${p.codes.crew}\` ${tail}`; };
+  const tail = 'in the terminal, then do exactly what it tells you until it says you are done.'; $('line-folder').textContent = p.project; $('line-planner').textContent = `Plan for my crew: run \`./.cardcrew/crew join ${p.codes.planner}\` ${tail}`; $('line-crew').textContent = `Join my crew: run \`./.cardcrew/crew join ${p.codes.crew}\` ${tail}`; };
 let last = Date.now(), busy = false; const look = async () => { if (busy) return; busy = true; try { show(await post('all')); last = Date.now(); } catch { $('off').hidden = false; $('off').textContent = `Offline since ${new Date(last).toLocaleTimeString()}. Is the black window still open? What you see may be old.`; } finally { busy = false; } };
 
 $('request').onclick = async (e) => { const text = $('goal').value.trim(); if (!text) return say('Write your goal first.'); if (await press(e.target, 'request', { text, proto: $('proto').checked }, 'Your goal is with the planner. If you have none yet, paste the planner line into a chat.')) $('goal').value = ''; };
