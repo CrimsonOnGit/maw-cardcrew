@@ -81,12 +81,21 @@ export interface Project {
   exempt?: string[];
 }
 
+/** The commands of a project. An empty text means that there is none. */
+export interface Commands {
+  setup: string;
+  check: string;
+  start: string;
+}
+
 /** What the planning job is about. */
 export interface Must {
   /** A stopped card that has to be taken over or dropped. */
   card?: string;
   /** A feature that does not work. */
   feature?: string;
+  /** A problem that the owner reported without naming a feature. */
+  report?: boolean;
   /** `main` is broken. */
   repair?: boolean;
   /** The first plan of a goal. false: the owner wants no prototype. */
@@ -99,6 +108,10 @@ export interface Must {
   later?: string[];
   /** The open ideas that the planner was shown. */
   ideas?: number[];
+  /** The commands in force. */
+  commands?: Commands;
+  /** The owner is away and lets plans count by themselves. */
+  alone?: boolean;
 }
 
 export interface Wanted {
@@ -127,6 +140,11 @@ export interface Joined {
   warnings: string[];
   /** Protected files that the new cards change. */
   approvals: string[];
+  /** The new cards that change protected files. */
+  guarded: string[];
   /** Every command that this plan brings. */
   commands: string[];
+  /** The commands of the project that it wants to change. An empty text means: no change. */
+  proposes: Commands;
+  ideas: IdeaAnswer[];
 }

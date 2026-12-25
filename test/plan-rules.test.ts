@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readPlan, sideBySide, type Must, type Project } from '../src/shared/plan.ts';
-import { BUG, PROOF, TRY, card, copy, example, join, joinTo, none, projectOf, states, type Loose } from './plans.ts';
+import { BUG, PROOF, TRY, card, copy, example, has, join, joinTo, none, projectOf, states, type Loose } from './plans.ts';
 
 const FILES = ['src/app.js', 'index.html', 'README.md'];
 /** A plan with one feature, whose finish card is Z. */
@@ -269,4 +269,49 @@ test('60 cards on a project with 5,000 files are checked in under a second', () 
   const time = performance.now() - start;
   assert.deepEqual(result.problems, []);
   assert.ok(time < 1000, `${time} ms`);
+});
+
+test('a report that names no feature needs a described bug and a feature for its repair', () => {
+  const old = { features: [{ id: 'f', title: 'F', finish: 'C01', try: TRY }], cards: [card('C01', ['a.js'], { proof: PROOF })] };
+  const done = states({ C01: 'done' });
+  const bare = join(old, { cards: [card('C02', ['a.js'], { feature: 'f' })] }, done, { report: true }, ['a.js']);
+  assert.ok(has(bare, /At least one card has to describe the bug/));
+  assert.ok(has(bare, /Name the feature that this repair belongs to/));
+  const again = { features: [{ id: 'f', title: 'F', finish: 'C02', try: TRY }], cards: [card('C02', ['a.js'], { bug: BUG, proof: PROOF })] };
+  assert.deepEqual(join(old, again, done, { report: true }, ['a.js']).problems, []);
+  const fresh = {
+    features: [{ id: 'walls', title: 'Walls', finish: 'C02', try: TRY }],
+    cards: [card('C02', ['a.js'], { feature: 'walls', bug: BUG, proof: PROOF })],
+  };
+  assert.deepEqual(join(old, fresh, done, { report: true }, ['a.js']).problems, []);
+});
+
+test('a plan says which cards change protected files, which commands it changes, and how it answers the ideas', () => {
+  const plan = {
+    features: [{ id: 'f', title: 'F', finish: 'C02', try: TRY }],
+    check: 'npm test',
+    start: 'npm start',
+    cards: [card('C01', ['package.json', 'a.js']), card('C02', ['b.js'], { proof: PROOF })],
+    ideas: [{ id: 3, answer: 'no', why: 'Too big.' }],
+  };
+  const commands = { setup: '', check: 'npm test', start: '' };
+  const joined = join(none, plan, states({}), { commands, ideas: [3] }, ['package.json']);
+  assert.deepEqual(joined.guarded, ['C01']);
+  assert.deepEqual(joined.proposes, { setup: '', check: '', start: 'npm start' });
+  assert.deepEqual(joined.ideas, [{ id: 3, answer: 'no', cards: [], why: 'Too big.' }]);
+});
+
+test('while the owner is away, a plan that would have to wait is asked about', () => {
+  const commands = { setup: '', check: 'npm test', start: '' };
+  const plan = {
+    features: [{ id: 'f', title: 'F', finish: 'C02', try: TRY }],
+    check: 'npm run all',
+    cards: [card('C01', ['package.json']), card('C02', ['b.js'], { proof: PROOF })],
+  };
+  const asked = (alone: boolean): string[] =>
+    join(none, plan, states({}), { commands, alone }, ['package.json']).warnings.filter((line) => /user is away/.test(line));
+  assert.equal(asked(false).length, 0);
+  assert.equal(asked(true).length, 2);
+  assert.match(asked(true)[0]!, /changes "check"/);
+  assert.match(asked(true)[1]!, /C01 changes package\.json/);
 });

@@ -1,8 +1,9 @@
 import { isReviewOnly, lintPlan, openProblem, pathProblem, usablePaths } from './lint.ts';
-import { badPath, fold, foldedClash, isProtected, speller } from './paths.ts';
-import type { Card, CardState, Feature, Joined, Must, Plan, Project, Shared, Wanted } from './plan-types.ts';
+import { badPath, isProtected, speller } from './paths.ts';
+import type { Card, CardState, Commands, Feature, Joined, Must, Plan, Project, Shared, Wanted } from './plan-types.ts';
+import { askAboutStages, askWhileAway, checkIdeas, warnAboutCards } from './questions.ts';
 import { BUG_EXAMPLE } from './read-plan.ts';
-import { Files, Order, shapePlan, SIZE, wantedFiles } from './shape.ts';
+import { Files, Order, shapePlan, wantedFiles } from './shape.ts';
 
 export type * from './plan-types.ts';
 export { readPlan } from './read-plan.ts';
@@ -13,7 +14,7 @@ const IN_WORK = ['working', 'review', 'merging'];
 const NOT_STARTED = ['ready', 'stopped'];
 
 /** The checks of joinPlan share what they found so far. */
-interface Work {
+export interface Work {
   old: Pick<Plan, 'features' | 'cards'>;
   sent: Plan;
   news: Card[];
@@ -62,9 +63,14 @@ function joinFeatures(work: Work, heirs: (id: string) => string[]): { features: 
   if (must.feature && !again.has(must.feature))
     problems.push(`Name the feature "${must.feature}" again under "features", with a new finish card and a new proof.`);
   // Somebody who has not seen the bug has to repair it, so the plan says what it looks like and why it happens.
-  if ((must.feature || (must.repair && news.length)) && !news.some((card) => card.bug))
+  if ((must.feature || must.report || (must.repair && news.length)) && !news.some((card) => card.bug))
     problems.push(
       `At least one card has to describe the bug that it repairs: "bug": ${BUG_EXAMPLE}. If you are not sure about the cause, write "cause_is": "suspected".`,
+    );
+
+  if (must.report && !sent.features.length)
+    problems.push(
+      'Name the feature that this repair belongs to under "features": an old one again, with a new finish card and a new proof, or a new one for the repair.',
     );
 
   const features: Feature[] = [];
@@ -137,33 +143,6 @@ function checkFirst(work: Work, cards: Card[], order: Order): Set<string> {
   return new Set(starts);
 }
 
-/** Questions about the plan as a whole: does it begin with a prototype, and does it lose or invent something that comes later? */
-function askAboutStages({ sent, news, must, warnings }: Work): void {
-  const before = must.later ?? [],
-    after = sent.later,
-    count = news.length;
-  if (after && after.length < before.length) {
-    const lost = before
-      .filter((line) => !after.includes(line))
-      .map((line) => `"${line}"`)
-      .join(', ');
-    warnings.push(
-      `Under "later" there were ${before.length} lines for after this stage. Your plan leaves ${after.length || 'none'}. Gone: ${lost}. That is right only if this plan builds them. Otherwise write them again.`,
-    );
-  }
-  const leaves = after?.length ?? 0;
-  if (must.first && (count > SIZE.firstCards || (count > SIZE.wholeCards && !leaves))) {
-    warnings.push(
-      `This is the first plan for this goal, and it has ${count} cards${leaves ? '' : ' and leaves nothing for later'}. Plan a prototype first: the smallest version that works from start to finish, about 5 to ${SIZE.firstCards} cards. Your user tries it before the rest is planned. Put the rest under "later", one line per stage.`,
-    );
-  }
-  if (must.first !== undefined && leaves && count < SIZE.smallCards) {
-    warnings.push(
-      `This plan has only ${count} ${count === 1 ? 'card' : 'cards'} and still leaves something for later: ${after!.map((line) => `"${line}"`).join(', ')}. Did your user ask for it? If not, write "later": [].`,
-    );
-  }
-}
-
 /** What the owner will see and press when a feature is ready to try. */
 function checkTry({ sent, files, problems, warnings }: Work, cards: Card[]): void {
   for (const feature of sent.features) {
@@ -182,46 +161,10 @@ function checkTry({ sent, files, problems, warnings }: Work, cards: Card[]): voi
   }
 }
 
-/** Every idea that the planner was shown needs an answer. */
-function checkIdeas({ sent, fresh, must, problems }: Work): void {
-  const asked = must.ideas ?? [],
-    answered = new Set<number>();
-  for (const idea of sent.ideas) {
-    const name = `Idea ${idea.id}`;
-    if (!asked.includes(idea.id)) problems.push(`${name} is not on the list of ideas that this job shows.`);
-    if (answered.has(idea.id)) problems.push(`${name} has two answers. Give it one.`);
-    answered.add(idea.id);
-    if (idea.answer === 'included') {
-      const unknown = idea.cards.filter((id) => !fresh.has(id));
-      if (!idea.cards.length) problems.push(`${name} is included. Say under "cards" which cards of this plan build it.`);
-      else if (unknown.length) problems.push(`${name}: "cards" names ${unknown.join(', ')}, which this plan does not have.`);
-    } else if (idea.answer !== 'later' && idea.answer !== 'no') problems.push(`${name}: "answer" must be "included", "later" or "no".`);
-    else if (!idea.why.trim()) problems.push(`${name}: say under "why", in one sentence, why the answer is "${idea.answer}".`);
-  }
-  for (const id of asked)
-    if (!answered.has(id))
-      problems.push(
-        `Idea ${id} has no answer. Add it to the list "ideas": {"id": ${id}, "answer": "included", "cards": ["..."]}, or "later" or "no" with a "why".`,
-      );
-}
-
-/** Cards without a test, and files that git would not take. */
-function warnAboutCards({ news, project, files, warnings }: Work): void {
-  const ignored = project.ignored.map((path) => ({ path, key: fold(path) }));
-  for (const card of news) {
-    if (isReviewOnly(card.check)) warnings.push(`${card.id} has no test, only a review. Keep that only if no command can check this card.`);
-    for (const path of card.change) {
-      const key = fold(path),
-        hit = ignored.find((entry) => foldedClash(entry.key, key));
-      if (!hit || files.names.has(key)) continue;
-      const inside = hit.key !== key && !key.startsWith(hit.key + '/');
-      warnings.push(
-        inside
-          ? `${card.id} lists the folder ${path}, but git ignores ${hit.path}. Changes there would not become part of the project.`
-          : `${card.id} lists ${path}, but git ignores it, so it would not become part of the project.`,
-      );
-    }
-  }
+/** The commands of the project that the plan wants to change. An empty text means: no change. */
+function changedCommands({ sent, must }: Work): Commands {
+  const change = (name: keyof Commands): string => (sent[name].trim() === (must.commands?.[name] ?? '') ? '' : sent[name].trim());
+  return { setup: change('setup'), check: change('check'), start: change('start') };
 }
 
 function commandsOf({ sent, news }: Work): string[] {
@@ -319,6 +262,11 @@ export function joinPlan(
   }
   checkTry(work, cards);
   warnAboutCards(work);
+  const proposes = changedCommands(work),
+    guarded = news
+      .map((card) => ({ id: card.id, files: card.change.filter((path) => isProtected(path, project.protected)) }))
+      .filter((card) => card.files.length);
+  if (must.alone) askWhileAway(work, proposes, guarded);
   const done = new Set(old.cards.filter((card) => state(card.id) === 'done').map((card) => card.id));
   problems.push(
     ...lintPlan({ cards, features }, { fresh, done, changed: new Set(sent.features.map((feature) => feature.id)), endsFeature: ended, repair: !!must.repair }),
@@ -336,7 +284,10 @@ export function joinPlan(
     wanted,
     problems: unique(problems),
     warnings: unique(warnings),
-    approvals: news.flatMap((card) => card.change.filter((path) => isProtected(path, project.protected)).map((path) => `${path} (${card.id})`)),
+    approvals: guarded.flatMap((card) => card.files.map((path) => `${path} (${card.id})`)),
+    guarded: guarded.map((card) => card.id),
     commands: commandsOf(work),
+    proposes,
+    ideas: sent.ideas,
   };
 }

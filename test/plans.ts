@@ -39,7 +39,7 @@ export const projectOf = (files: string[], lines: Record<string, number> = {}, m
   ...more,
 });
 
-const nothing: Joined = {
+export const nothing: Joined = {
   whole: { features: [], cards: [] },
   news: [],
   more: [],
@@ -52,7 +52,10 @@ const nothing: Joined = {
   problems: [],
   warnings: [],
   approvals: [],
+  guarded: [],
   commands: [],
+  proposes: { setup: '', check: '', start: '' },
+  ideas: [],
 };
 
 /** Reads the new plan as a file and puts it on top of the old one. */
