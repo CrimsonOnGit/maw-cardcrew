@@ -1,0 +1,19 @@
+// THROWAWAY. Random broken plans: the check must never crash, never say "undefined", and never let a wrong type through. Run: node plan-broken.mjs [how many]
+import { join, example } from '../plan.mjs';
+let seed = 7; const r = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648; const pick = (a) => a[Math.floor(r() * a.length)]; const J = (x) => JSON.parse(JSON.stringify(x));
+const odd = [null, 0, 5000, -1, true, false, '', ' ', 'C01', 'C99', 'src/app.js', '../x', 'a\nb', [], {}, [[]], [null], [5], ['a', 5], ['C02'], [{}], { a: 1 }, [{ file: 'a.js' }], { file: 'a.js', why: 'x' }, { say: 'x' }, { say: ['x'] }, { run: 'x', expect: 5 }, { run: 'x', expect: 'y' }, 'x'.repeat(5000), ['__proto__'], '__proto__'];
+const spots = (x, path = []) => (x && typeof x === 'object' ? [path, ...Object.keys(x).flatMap((k) => spots(x[k], [...path, k]))] : [path]);
+const old = { features: [{ id: 'f', title: 'F', finish: 'Z' }], cards: [{ id: 'O', title: 'o', feature: 'f', goal: 'g', change: ['src/app.js'], rely_on: [], after: [], done_when: ['x'], check: 'c' }, { id: 'Z', title: 'z', feature: 'f', goal: 'g', change: ['z.js'], rely_on: [], after: ['O'], done_when: ['x'], check: 'c', proof: { run: 'a', expect: 'b' } }] };
+const T = (v) => v === undefined || typeof v === 'string', L = (v) => v === undefined || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
+let ok = 0, refused = 0; const N = Number(process.argv[2] ?? 20000); const texts = new Set();
+for (let i = 0; i < N; i++) {
+  const p = J(example); Object.assign(p, { shared: r() < 0.5 ? [{ file: 'cli.js', why: 'x' }] : [], later: r() < 0.5 ? ['a'] : [], drop: r() < 0.3 ? ['O'] : [], setup: 'npm ci', check: 'npm test', start: 'npm start' }); if (r() < 0.3) p.cards[0].replaces = 'O'; if (r() < 0.3) p.cards[0].why = 'x'; if (r() < 0.6) p.cards[1].bug = { steps: 'a', expected: 'b', actual: 'c', cause: 'd', cause_is: 'suspected', output: 'e' };
+  for (let k = 1 + Math.floor(r() * 4); k > 0; k--) { const path = pick(spots(p)); if (!path.length) continue; let o = p; for (const x of path.slice(0, -1)) o = o?.[x]; if (o && typeof o === 'object') { const last = path.at(-1); if (r() < 0.2) { if (Array.isArray(o)) o.splice(Number(last), 1); else delete o[last]; } else o[last] = J(pick(odd)); } }
+  const base = r() < 0.5 ? old : { features: [], cards: [] }; const must = pick([{}, { card: 'O' }, { feature: 'f' }, { repair: true }, { first: true }, { later: ['a', 'b'] }]); let x;
+  try { x = join(base, p, () => pick(['ready', 'stopped', 'done', 'working']), must, ['src/app.js', 'cli.js'], { 'src/app.js': 900 }); } catch (e) { console.log('CRASH', e.stack.split('\n').slice(0, 3).join(' '), JSON.stringify(p).slice(0, 700)); process.exit(1); }
+  if (x.problems.length) { refused++; for (const q of x.problems) { texts.add(q.replace(/"[^"]*"/g, '"…"').replace(/\b(C\d+|O|Z)\b/g, 'X').slice(0, 60)); if (/undefined|\[object/.test(q)) { console.log('UGLY', q.slice(0, 200), JSON.stringify(p).slice(0, 400)); process.exit(1); } } continue; } ok++;
+  for (const c of x.news) if (![c.id, c.title, c.goal, c.check, c.feature, c.why, c.context, c.replaces, ...Object.values(c.bug ?? {})].every(T) || !c.context.trim() || ![c.change, c.rely_on, c.after, c.done_when].every(L) || (c.proof && !(T(c.proof.run) && T(c.proof.expect)))) { console.log('WRONG TYPE ACCEPTED', JSON.stringify(c)); process.exit(1); }
+  for (const f of x.whole.features) if (![f.id, f.title, f.finish, f.try?.say, f.try?.run].every(T) || !f.title || !f.id) { console.log('WRONG FEATURE ACCEPTED', JSON.stringify(f)); process.exit(1); }
+  if (!L(x.later ?? undefined) || !L(x.owner) || !L(x.drop)) { console.log('WRONG LIST ACCEPTED'); process.exit(1); }
+}
+console.log(`${N} broken plans: no crash, ${refused} refused with a reason, ${ok} still fine; ${texts.size} different reasons`);
