@@ -20,7 +20,7 @@ export class HandIns {
   }
 
   /** The answer says whether the hand-in counts. How its check ends, the chat hears with its next question. */
-  async start(chat: string, card: string, round: number, sha: string, untouched: boolean): Promise<Result> {
+  start(chat: string, card: string, round: number, sha: string, untouched: boolean): Result {
     const { engine, now } = this.#parts,
       started = engine.startCheck(chat, card, round, sha, untouched, now());
     if (!started.ok || started.note === 'repeat') return started;

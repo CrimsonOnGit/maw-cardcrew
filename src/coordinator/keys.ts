@@ -1,0 +1,67 @@
+// Who may do what. The owner has a key that is made anew at every start, each chat has one of its own, and a short code lets new chats in.
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { makeState, proofKey, saveProofKey } from '../shared/state.ts';
+import type { Db } from './db.ts';
+import type { Engine } from './engine.ts';
+import type { ChatRow } from './rows.ts';
+import { hash } from './rules/chats.ts';
+import { HOUR, TIMES } from './times.ts';
+
+const digest = (text: string): Buffer => createHash('sha256').update(text).digest();
+
+export class Keys {
+  readonly owner = randomBytes(32).toString('base64url');
+  /** For the proof that it is MAW Cardcrew that answers. */
+  readonly proof: Buffer;
+  readonly #db: Db;
+
+  private constructor(db: Db, proof: Buffer) {
+    this.#db = db;
+    this.proof = proof;
+  }
+  static async open(state: string, db: Db): Promise<Keys> {
+    await makeState(state);
+    let key = await proofKey(state);
+    if (!key) await saveProofKey(state, (key = randomBytes(32)));
+    return new Keys(db, key);
+  }
+
+  isOwner(key: string): boolean {
+    return timingSafeEqual(digest(key), digest(this.owner));
+  }
+  /** Whose key it is. A chat that was removed is found too, so that it can be told. */
+  chat(key: string): ChatRow | null {
+    const given = Buffer.from(hash(key));
+    const known = this.#db
+      .all<{ id: string; key_hash: string }>("select id, key_hash from chats where key_hash <> ''")
+      .find(({ key_hash }) => timingSafeEqual(Buffer.from(key_hash), given));
+    return known ? this.#db.one<ChatRow>('select * from chats where id = ?', known.id)! : null;
+  }
+}
+
+export interface JoinLine {
+  code: string;
+  role: 'crew' | 'planner';
+  app: string;
+  /** Seconds. */
+  until: number;
+}
+
+/** The lines of "Add a chat". The database holds only their hashes, so after a new start there are new ones; the old ones stay good until their end. */
+export class Codes {
+  readonly #engine: Engine;
+  readonly #lines = new Map<string, JoinLine>();
+
+  constructor(engine: Engine) {
+    this.#engine = engine;
+  }
+  /** The same line as long as it is good for another hour. fresh: "New line". */
+  line(role: JoinLine['role'], app: string, now: number, fresh = false): JoinLine {
+    const what = `${role} ${app}`,
+      old = this.#lines.get(what);
+    if (old && !fresh && old.until - now >= HOUR) return old;
+    const line = { code: this.#engine.newCode(role, app, now), role, app, until: now + TIMES.joinCode };
+    this.#lines.set(what, line);
+    return line;
+  }
+}

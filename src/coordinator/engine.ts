@@ -34,6 +34,8 @@ export interface Repo {
 
 export class Engine {
   readonly db: Db;
+  /** Is called after every step that may give somebody something to do. */
+  changed: () => void = () => {};
 
   constructor(file: string) {
     this.db = new Db(file);
@@ -42,10 +44,10 @@ export class Engine {
     this.db.close();
   }
 
-  /** One transaction. First it notices whether the PC was asleep: that time counts against nobody. */
-  #do<T>(now: number, work: (db: Db) => T): T {
+  /** One transaction. First it notices whether the PC was asleep: that time counts against nobody. nothing: with this result, nothing has changed for anybody. */
+  #do<T>(now: number, work: (db: Db) => T, nothing: (result: T) => boolean = () => false): T {
     const db = this.db;
-    return db.tx(() => {
+    const result = db.tx(() => {
       const last = db.number('looked') || now,
         gap = now - last;
       if (gap > TIMES.asleep) {
@@ -57,6 +59,8 @@ export class Engine {
       if (gap >= 0) db.set('looked', now);
       return work(db);
     });
+    if (!nothing(result)) this.changed();
+    return result;
   }
 
   // ---- chats ----
@@ -64,7 +68,11 @@ export class Engine {
     return this.#do(now, (db) => chats.join(db, code, pc, mark, now));
   }
   next(chat: string, now: number): Answer & { told: Told[] } {
-    return this.#do(now, (db) => next(db, chat, now));
+    return this.#do(
+      now,
+      (db) => next(db, chat, now),
+      ({ kind }) => kind === 'wait' || kind === 'checking',
+    );
   }
   need(chat: string, card: string, round: number, path: string, now: number): Result {
     return this.#do(now, (db) => work.need(db, chat, card, round, path, now));
@@ -132,7 +140,11 @@ export class Engine {
     this.#do(now, (db) => line.ownTurn(db));
   }
   asks(now: number): Asks {
-    return this.#do(now, (db) => asks(db, now));
+    return this.#do(
+      now,
+      (db) => asks(db, now),
+      () => true,
+    );
   }
 
   // ---- the second PC ----
@@ -148,7 +160,7 @@ export class Engine {
 
   // ---- the merge line: three separate steps, so that a crash can fall between any two ----
   async lineBuild(repo: Repo, most: number, now: number): Promise<number[]> {
-    const rows = this.#do(now, (db) => line.toBuild(db, most));
+    const rows = line.toBuild(this.db, most);
     if (!rows.length) return [];
     const base = await repo.main(),
       built: Parameters<typeof line.noteBuilt>[2] = [];

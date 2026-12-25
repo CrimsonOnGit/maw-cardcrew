@@ -30,6 +30,7 @@ create table chats(
   jobs_given integer not null default 0, lost_jobs integer not null default 0, parked integer not null default 0, lazy integer not null default 0,
   gone integer not null default 0, removed integer not null default 0, tell text not null default '[]');
 create table pcs(id text primary key, name text not null default '', key text not null default '', last_addresses text not null default '[]', seen integer not null, removed integer not null default 0);
+create table answers(chat text primary key, no integer not null, command text not null, ended text not null, holds_job integer not null);
 create table codes(code_hash text primary key, role text not null, app text not null, made_at integer not null);
 create table touched(card text not null, chat text not null, kept integer not null default 0, primary key(card, chat));
 create table declined(card text not null, chat text not null, kind text not null, try integer not null, text text not null default '', primary key(card, chat, kind, try));
@@ -65,10 +66,16 @@ create table settings(key text primary key, value not null);
 export class Db {
   readonly #db: DatabaseSync;
   readonly #kept = new Map<string, StatementSync>();
+  #inside = false;
 
   constructor(file: string) {
     this.#db = new DatabaseSync(file);
-    this.#db.exec('pragma journal_mode = wal; pragma synchronous = full; pragma busy_timeout = 5000;');
+    try {
+      this.#db.exec('pragma busy_timeout = 2000; pragma locking_mode = exclusive; pragma journal_mode = wal; pragma synchronous = full;');
+    } catch (error) {
+      this.#db.close();
+      throw /locked|busy/.test(String(error)) ? new Error('MAW Cardcrew is already running for this project.') : error;
+    }
     const fresh = !this.one("select 1 from sqlite_master where type = 'table' and name = 'settings'");
     if (fresh) {
       this.tx(() => {
@@ -123,9 +130,11 @@ export class Db {
     return Number(this.#sql(sql).run(...values).lastInsertRowid);
   }
 
-  /** All of it or nothing. */
+  /** All of it or nothing. A step inside of another one counts together with it. */
   tx<T>(work: () => T): T {
+    if (this.#inside) return work();
     this.#db.exec('begin immediate');
+    this.#inside = true;
     try {
       const result = work();
       this.#db.exec('commit');
@@ -133,7 +142,14 @@ export class Db {
     } catch (error) {
       this.#db.exec('rollback');
       throw error;
+    } finally {
+      this.#inside = false;
     }
+  }
+
+  /** A complete copy in one file. */
+  copyTo(file: string): void {
+    this.run('vacuum into ?', file);
   }
 
   number(key: string): number {

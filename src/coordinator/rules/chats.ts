@@ -68,10 +68,10 @@ export function join(db: Db, code: string, pc: string, mark: string, now: number
 /** The owner says that it is gone. If it asks again, it is back. Its job goes back like that of any silent chat. */
 export const chatGone = (db: Db, id: string): Result => (db.run('update chats set gone = 1 where id = ?', id) ? { ok: true } : no('NOT_OPEN'));
 
-/** Its key ends, and its job goes back at once. saved: its files, null if it changed nothing, UNKNOWN if nobody can look. */
+/** Its key is good for nothing any more but to hear that. Its job goes back at once. saved: its files, null if it changed nothing, UNKNOWN if nobody can look. */
 export function removeChat(db: Db, id: string, saved: string | null, now: number): Result {
   const job = db.one<JobRow>('select * from jobs where chat = ?', id);
-  if (!db.run("update chats set gone = 1, removed = 1, key_hash = '' where id = ? and removed = 0", id)) return no('NOT_OPEN');
+  if (!db.run('update chats set gone = 1, removed = 1 where id = ? and removed = 0', id)) return no('NOT_OPEN');
   if (job?.kind === 'work') {
     takeAway(db, cardOf(db, job.card)!, saved === UNKNOWN ? null : saved, 'chat removed', now);
   } else if (job) db.run('delete from jobs where id = ?', job.id);
