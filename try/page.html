@@ -79,7 +79,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 /** Builds an element. Text always goes in as text, never as HTML, because chats wrote it. */
-const h = (tag, more, ...kids) => { const x = document.createElement(tag); if (more && (more.nodeType || typeof more !== 'object')) { kids.unshift(more); more = null; } for (const [k, v] of Object.entries(more ?? {})) k === 'click' ? x.addEventListener('click', v) : k in x ? (x[k] = v) : x.setAttribute(k, v); x.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== '')); return x; };
+const h = (tag, more, ...kids) => { const x = document.createElement(tag); if (more && (more.nodeType || Array.isArray(more) || typeof more !== 'object')) { kids.unshift(more); more = null; } for (const [k, v] of Object.entries(more ?? {})) k === 'click' ? x.addEventListener('click', v) : k in x ? (x[k] = v) : x.setAttribute(k, v); x.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== '')); return x; };
 const list = (a) => h('ul', a.map((x) => h('li', x)));
 const say = (t) => { $('said').textContent = t; };
 const post = async (what, body = {}) => { const r = await fetch('/' + what, { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); return r.json(); };
@@ -105,7 +105,7 @@ const needs = (p) => { const a = p.asks, n = []; if (p.plan) n.push('A plan wait
 
 const plan = (p) => { const x = p.plan; return [
   h('p', `${x.cards.length} ${x.cards.length === 1 ? 'card' : 'cards'}, ${x.side} can run side by side.`),
-  x.warnings.length ? [h('h3', 'Worth a look'), list(x.warnings)] : null,
+  x.warnings.length ? [h('h3', 'The planner was asked to look at this again, and kept it'), list(x.warnings)] : null,
   x.wanted.length ? [h('h3', 'Files that several cards change'), list(x.wanted.map((w) => `${w.file}: ${w.change.length} cards (${w.change.join(', ')})${w.answer?.split ? `; ${w.answer.split} splits it first` : w.answer?.why ? `; ${w.answer.why}` : ''}`))] : null,
   x.changes?.length ? h('p', `It changes finished features: ${x.changes.join(', ')}`) : null,
   h('h3', 'What you can try afterwards'), list(x.features.map((f) => `${f.title}: ${f.try?.say ?? ''}`)),
