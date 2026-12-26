@@ -3,8 +3,9 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { git } from './git.ts';
 import { hold } from './keeper.ts';
+import { shell } from './shell.ts';
+import { steady } from './steady.ts';
 
 const windows = process.platform === 'win32';
 
@@ -16,24 +17,6 @@ export async function environment(more: string[] = []): Promise<Variables> {
   const seen = Object.fromEntries([...VARIABLES, ...more].flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
   const { folders } = await shell();
   return { ...seen, PATH: [...folders, process.env.PATH ?? ''].join(path.delimiter) };
-}
-
-interface Shell {
-  file: string;
-  /** Where ls, grep and the like are. */
-  folders: string[];
-}
-let found: Promise<Shell> | undefined;
-/** On Windows the sh that comes with Git, so that one command works on every PC. Not bin/sh.exe: that one is only a door to the real one. */
-export function shell(): Promise<Shell> {
-  if (!windows) return Promise.resolve({ file: 'sh', folders: [] });
-  return (found ??= git(['--exec-path']).then(({ out }) => {
-    const own = path.resolve(out.toString().trim(), '..', '..'),
-      tools = path.resolve(own, '..', 'usr', 'bin'),
-      file = path.join(tools, 'sh.exe');
-    if (!existsSync(file)) throw new Error(`The sh.exe of Git for Windows was not found at ${file}.`);
-    return { file, folders: [path.join(own, 'bin'), tools] };
-  }));
 }
 
 export interface Command {
@@ -77,6 +60,7 @@ async function run(text: string, dir: string, variables: Promise<Variables>, tai
   const env = await variables,
     { file } = await shell();
   if (!existsSync(dir)) throw new Error(`The folder ${dir} is not there.`);
+  await steady(); // if it does not start, the command says itself what is wrong
   const child = spawn(file, ['-c', GATE], { cwd: dir, env, detached: !windows, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
   child.stdout.on('data', (part: Buffer) => tail.add(part));
   child.stdin.on('error', () => {}); // it has ended before it could begin

@@ -12,6 +12,7 @@ import type { SetUp } from '../coordinator/setup.ts';
 import type { Commands } from '../shared/plan-types.ts';
 import type { Programs } from '../shared/programs.ts';
 import { projectId } from '../shared/state.ts';
+import { steady as steadyGit } from '../shared/steady.ts';
 
 export interface Start {
   root: string;
@@ -26,11 +27,15 @@ export interface Start {
   /** What shows the owner the results. folder: for its own small files. */
   programs?: (folder: string) => Programs;
   github?: () => Promise<boolean>;
+  /** Do the small programs that come with Git start? They have to go on doing so. */
+  steady?: () => Promise<boolean>;
 }
 type Options = ReturnType<typeof read>;
 
 /** Something is in the way. The text says what. */
 class Stop extends Error {}
+const STUCK =
+  'The small programs that come with Git do not start on this PC right now, and the crew needs them. This is a known fault of Git for Windows. Restart your PC, then start MAW Cardcrew again.';
 const NOBODY = 'The page has something to ask, and it was left out with --no-page. To say yes to everything, add: --yes';
 
 function read(args: string[]) {
@@ -75,9 +80,10 @@ const showPage = ({ say }: Start, place: Coordinator | Porch): Promise<void> =>
 
 /** Everything up to the running crew. null: it runs already, or it was stopped before that. asked: the page is open, because it had something to ask. */
 async function begin(start: Start, options: Options): Promise<{ site: Coordinator; asked: boolean } | null> {
-  const { root, home, say, started, open, github = githubLogin } = start,
+  const { root, home, say, started, open, github = githubLogin, steady = steadyGit } = start,
     missing = programsMissing(process.versions.node, await gitVersion());
   if (missing.length) throw new Stop(missing.join('\n'));
+  if (!(await steady())) throw new Stop(STUCK);
   let folder = await lookAtFolder(root);
   if (folder.kind === 'no') throw new Stop(folder.why!);
   const project = await projectId(root),

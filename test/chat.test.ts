@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import type { Settings } from '../src/coordinator/coordinator.ts';
-import { shell as realShell } from '../src/shared/command.ts';
+import { shell as realShell } from '../src/shared/shell.ts';
 import { CHECK, fine, wrong } from './crew.ts';
 import { soon } from './desk.ts';
 import { FakeChat, runCrew } from './fake-chat.ts';

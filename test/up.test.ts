@@ -31,6 +31,7 @@ class Desk {
   opened: string[] = [];
   site: Coordinator | null = null;
   running: { stop: () => Promise<void> } | null = null;
+  steady?: () => Promise<boolean>;
   constructor(base: string) {
     this.base = base;
     this.root = path.join(base, "Zoë's own project");
@@ -43,6 +44,7 @@ class Desk {
       home: this.home,
       args,
       github: async () => false,
+      ...(this.steady ? { steady: this.steady } : {}),
       open: async (address) => void this.opened.push(address),
       say: (text) => void (this.said += `${text}\n`),
       started: (running) => {
@@ -283,6 +285,16 @@ describe('the start command', { concurrency: 4 }, () => {
     }),
   );
 
+  test(
+    'if the programs that come with Git do not start, it says so and begins nothing',
+    withDesk(async (desk) => {
+      await desk.project();
+      desk.steady = async () => false;
+      equal(await desk.up(), 1);
+      match(desk.said, /Git do not start[^]*Restart your PC/);
+      deepEqual([desk.running, desk.opened, existsSync(desk.home)], [null, [], false]);
+    }),
+  );
   test(
     'a folder that cannot be used',
     withDesk(async (desk) => {

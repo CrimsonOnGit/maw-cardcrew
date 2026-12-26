@@ -2,8 +2,9 @@
 import { spawn, spawnSync, type SpawnOptions } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { environment, shell } from './command.ts';
+import { environment } from './command.ts';
 import { writeWhole } from './disk.ts';
+import { shell } from './shell.ts';
 
 export interface Programs {
   /** A file or an address, in the program that this account uses for it. */
