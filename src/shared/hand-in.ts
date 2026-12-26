@@ -236,7 +236,8 @@ async function tooLarge(vault: Vault, files: Changed[]): Promise<Trouble[]> {
   return large;
 }
 
-function textOf(bytes: Buffer): string[] {
+/** The lines of a file. None if it is no text. */
+export function textOf(bytes: Buffer): string[] {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.toString('utf16le').split(/\r?\n/); // as older versions of PowerShell write it
   return bytes.subarray(0, 8000).includes(0) ? [] : bytes.toString().split(/\r?\n/);
 }
