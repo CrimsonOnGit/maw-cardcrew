@@ -12,7 +12,7 @@ export const count = (n, thing) => `${n} ${thing}${n === 1 ? '' : 's'}`;
 /** @param {number} seconds */
 export function ago(seconds) {
   if (seconds < 5) return 'just now';
-  if (seconds < 60) return `${count(seconds, 'second')} ago`;
+  if (seconds < 60) return `${count(Math.floor(seconds), 'second')} ago`;
   if (seconds < 3600) return `${count(Math.floor(seconds / 60), 'minute')} ago`;
   return seconds < 86_400 ? `${count(Math.floor(seconds / 3600), 'hour')} ago` : `${count(Math.floor(seconds / 86_400), 'day')} ago`;
 }

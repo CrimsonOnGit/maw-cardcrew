@@ -52,8 +52,8 @@ while ($line = [Console]::In.ReadLine()) {
   $what, $id = $line.Split(' ')
   if ($what -eq 'add') { [Jobs]::Add([int]$id) } else { [Jobs]::End([int]$id) }
 }`;
-/** Some PCs do not allow such a program. Then it ends at once, or never answers. A slow PC that has a lot to do needs some 20 seconds for its start. */
-const PATIENCE = 60_000;
+/** Some PCs do not allow such a program. Then it ends at once, or never answers. A slow PC that has a lot to do may need 20 seconds for its start. */
+const PATIENCE = 30_000;
 
 class Keeper {
   readonly process: ChildProcess;

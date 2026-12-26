@@ -99,6 +99,23 @@ describe('main is broken', { concurrency: 4, timeout: 60_000 }, () => {
     }),
   );
   test(
+    'whoever asks for a test of main while one is under way gets another one',
+    withCrew(async (crew) => {
+      const flag = crew.outside('red'),
+        begun = crew.outside('begun');
+      crew.use({ check: `test ! -e "${flag}" && touch "${begun}" && sleep 1` });
+      crew.w.e.testMain(crew.now);
+      const first = crew.line.tick();
+      while (!existsSync(begun)) await new Promise((go) => setTimeout(go, 10));
+      await crew.write({ '../red': '' }); // this test does not see it any more
+      crew.w.e.testMain(crew.now);
+      await first;
+      ok(!crew.broken);
+      await crew.run();
+      ok(crew.broken);
+    }),
+  );
+  test(
     'the proof of a finished feature can break main too',
     withCrew(async (crew) => {
       const file = crew.outside('tomorrow');

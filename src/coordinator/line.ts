@@ -138,13 +138,17 @@ export class Line {
     return second;
   }
   async #testMain(): Promise<boolean> {
-    const result = await this.#mainAlone();
+    const { engine, now } = this.#parts,
+      asked = engine.db.number('test_main'),
+      result = await this.#mainAlone();
     if (!result) return false;
+    const askedAgain = engine.db.number('test_main') !== asked; // it may be about something that this test has not seen
     if (!result.passed) this.#broken(result.output);
     else {
-      this.#parts.engine.mainFine(this.#parts.now());
+      engine.mainFine(now());
       await this.updateFolder();
     }
+    if (askedAgain) engine.testMain(now());
     return true;
   }
   #broken(output: string): void {

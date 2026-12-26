@@ -141,7 +141,10 @@ describe('one check', { concurrency: 4, timeout: 40_000 }, () => {
         `const runner = new Runner();
         runner.run({ id: 'a', cmd: 'ls | grep stay', dir: process.cwd(), limitMs: 60000 });
         console.log(JSON.stringify([await runner.over('a')]));`,
-        { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, PATH: path.join(process.env.ProgramFiles!, 'Git', 'cmd') },
+        {
+          ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^path$/i.test(name))),
+          PATH: path.join(process.env.ProgramFiles!, 'Git', 'cmd'),
+        },
       );
       const [only] = JSON.parse(await textOf(other)) as { state: string; output: string }[];
       deepEqual([only?.state, only?.output], ['passed', 'stay.cjs\n']);
@@ -338,6 +341,30 @@ describe('nothing is left running', { concurrency: 4, timeout: 40_000 }, () => {
       const [first, next, id] = JSON.parse(await textOf(other)) as [Record<string, string>, Record<string, string>, string];
       deepEqual([first.state, first.output, next.state], ['passed', 'fine\n', 'timeout']);
       equal(id, 'none', 'it is not tried again for every check');
+      ok(!alive(await b.pid('child')));
+    }),
+  );
+  test(
+    'a check is ended there too if the programs of Windows are not on the path',
+    { skip: !windows && 'only on Windows' },
+    withBench(async (b) => {
+      const other = b.other(
+        `const real = process.env.SystemRoot, runner = new Runner();
+        process.env.SystemRoot = 'C:/nowhere';
+        runner.run({ id: 'a', cmd: 'echo fine', dir: process.cwd(), limitMs: 60000 });
+        await runner.over('a');
+        process.env.SystemRoot = real;
+        runner.run({ id: 'b', cmd: 'node stay.cjs child', dir: process.cwd(), limitMs: 1500 });
+        console.log(JSON.stringify(await runner.over('b')));`,
+        {
+          SystemRoot: process.env.SystemRoot,
+          TEMP: process.env.TEMP,
+          PATH: [path.join(process.env.ProgramFiles!, 'Git', 'cmd'), path.dirname(process.execPath)].join(';'),
+        },
+      );
+      const late = setTimeout(() => other.kill(), 15_000);
+      equal((JSON.parse(await textOf(other)) as { state: string }).state, 'timeout');
+      clearTimeout(late);
       ok(!alive(await b.pid('child')));
     }),
   );

@@ -358,7 +358,7 @@ export class Engine {
   }
   /** `main` is tested again as soon as possible. */
   testMain(now: number): void {
-    this.#do(now, (db) => db.set('test_main', 1));
+    this.#do(now, (db) => db.set('test_main', db.number('test_main') + 1));
   }
   chatGone(chat: string, now: number): Result {
     return this.#do(now, (db) => chats.chatGone(db, chat));

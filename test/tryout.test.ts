@@ -94,6 +94,9 @@ class Bench {
       sha = await this.site.commit(files);
     equal(await vault.move(main, sha), 'moved');
     engine.noteMain(sha, this.site.now);
+    // The merge line may have looked between these two. Then it takes this for the work of somebody else, and stops.
+    await this.c.line.tick();
+    this.c.line.go();
   }
 }
 const withBench =

@@ -112,7 +112,8 @@ function endGroups(): void {
 /** If a command cannot be held. Finds only programs whose starter is still running. Not for a command that is over: Windows gives its number out again. */
 function taskkill(id: number): Promise<boolean> {
   return new Promise((done) => {
-    const child = spawn('taskkill', ['/T', '/F', '/PID', String(id)], { stdio: 'ignore', windowsHide: true });
+    const program = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'); // it need not be on the path
+    const child = spawn(program, ['/T', '/F', '/PID', String(id)], { stdio: 'ignore', windowsHide: true });
     child.on('error', () => done(true)).on('close', () => done(true));
   });
 }
