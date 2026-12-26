@@ -101,11 +101,11 @@ test(
     equal((await place.before('submit', ME)).sha, saved);
     equal((await place.before('giveback', ME)).sha, null, 'but giving back saves only what is new');
     equal(await read(at(p, 'work', 'C1-1-saved'), 'src/x.js'), 'did not fit\n');
-    deepEqual(await place.saved('C1', 1), { sha: null, left: [], trouble: [] });
+    deepEqual(await place.saved('C1', 1), { sha: null, behind: { files: [], unread: false }, skipped: [] });
     await put(at(p, 'work', 'C1-1'), { 'a.txt': 'more\n', 'other.txt': 'x\n' });
     const kept = await place.saved('C1', 1);
     equal(await p.file(kept!.sha!, 'a.txt'), 'more\n');
-    deepEqual(kept!.left, ['other.txt']);
+    deepEqual(kept!.behind.files, ['other.txt']);
     equal(await place.saved('C9', 1), null);
   }),
 );

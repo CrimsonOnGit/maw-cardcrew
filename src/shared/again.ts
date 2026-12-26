@@ -14,9 +14,10 @@ export class Again {
     this.#work = work;
     this.#gap = gapMs;
   }
-  ask(): void {
+  /** Comes when it is done. */
+  ask(): Promise<void> {
     this.#asked = true;
-    this.#running ??= this.#run().finally(() => (this.#running = null));
+    return (this.#running ??= this.#run().finally(() => (this.#running = null)));
   }
   /** Comes when nothing is done any more. */
   async end(): Promise<void> {

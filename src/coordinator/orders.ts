@@ -119,14 +119,15 @@ export function orders(hands: Hands): Orders {
           return end(hands.look(chat, about, round, commit), { left, ignored });
         };
       },
-      giveback: async (chat, { job, sha, text = '' }) => {
+      giveback: async (chat, { job, sha, text = '', left = [], skipped = [], unreadable }) => {
         if (!job) return noJob;
         const { kind, what: about, try: round } = job,
           saved = (kind === 'work' && sha) || null,
+          behind = { files: [...new Set([...skipped, ...left])], unread: unreadable !== undefined },
           reason = reasonIn(text);
         if (saved) await keep(about, round, saved);
         return () => {
-          const result = !reason && has(chat, job) ? slip('NO_REASON') : engine.giveBack(chat, about, round, reason, saved, now());
+          const result = !reason && has(chat, job) ? slip('NO_REASON') : engine.giveBack(chat, about, round, reason, saved, now(), behind);
           return { about, try: round, result, more: { kind } };
         };
       },

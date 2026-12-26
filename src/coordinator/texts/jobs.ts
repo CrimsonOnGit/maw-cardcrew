@@ -68,6 +68,8 @@ export interface WorkCard extends CardText {
   rely_on: string[];
   /** The work of an earlier try: in the folder already, or beside it because it did not fit. */
   saved?: 'inside' | 'aside';
+  /** Files of an earlier try that are in no commit. None: nobody could read them. */
+  behind?: { dir: string; files: string[] };
   before: (Note & { card: string })[];
   notes: Note[];
 }
@@ -113,6 +115,11 @@ export function work(me: string, card: WorkCard, others: Others): string {
     inside: '\nIt already contains the work of an earlier try. Go on from there.',
     aside: `\nAn earlier try could not be put in. Its files lie in ${dir}-saved. Take over by hand what still fits.`,
   }[card.saved ?? 'none'];
+  const behind = !card.behind
+    ? ''
+    : card.behind.files.length
+      ? `\nThese files of an earlier try were not saved, because they are not on the card or cannot be part of the project: ${names(card.behind.files)}. They still lie in ${card.behind.dir}. Take over by hand what you need.`
+      : `\nThe files of an earlier try could not be read. Whatever it changed still lies in ${card.behind.dir}.`;
   const files = change.map(({ path, long }) => `${dir}/${path}${long ? `   (${long} lines. Search it and read only the parts you need)` : ''}`);
   return `JOB for ${short(me)}: card ${id}, ${card.title}
 
@@ -120,7 +127,7 @@ Goal: ${card.goal}
 What it is good for: ${card.context}${change.length > 5 ? together : ''}${bugText(card, others, true)}
 
 Your folder: ${dir}
-It is a full copy of the project. Work only there.${saved}
+It is a full copy of the project. Work only there.${saved}${behind}
 
 Files you may change:
 ${list(files)}${rely_on.length ? `\nFiles you may read and use, but not change:\n${list(rely_on.map((path) => `${dir}/${path}`))}` : ''}

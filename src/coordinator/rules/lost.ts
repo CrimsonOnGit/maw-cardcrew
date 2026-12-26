@@ -1,7 +1,7 @@
 // When a chat loses its job: it was silent, or the owner or a repair needs the card. Its work is kept, also if it arrives late.
 import { TIMES } from '../times.ts';
 import type { Db } from '../db.ts';
-import { no, UNKNOWN, type CardRow, type JobRow, type Result } from '../rows.ts';
+import { no, UNKNOWN, type Behind, type CardRow, type JobRow, type Result } from '../rows.ts';
 import { cardOf, dropOwn, putBack, save, touch, untouch } from './cards.ts';
 import { notLazy, tell } from './crew.ts';
 import { endTest } from './features.ts';
@@ -16,9 +16,9 @@ export const overdue = (db: Db, now: number): JobRow[] => db.all<JobRow>('select
 
 /**
  * Takes a job back from a silent chat, unless a sign of work came in meanwhile. The coordinator saves the files first.
- * saved: the commit, null if nothing was changed, or UNKNOWN if the PC of the chat is away.
+ * saved: the commit, null if nothing was changed, or UNKNOWN if nobody can look.
  */
-export function reclaim(db: Db, chat: string, what: string, round: number, saved: string | null, now: number): Result {
+export function reclaim(db: Db, chat: string, what: string, round: number, saved: string | null, now: number, behind?: Behind): Result {
   const job = jobOf(db, chat, what, round);
   if (!job || job.checking || job.last_sign >= now - TIMES.quiet) return no('CAME_BACK');
   const unknown = saved === UNKNOWN,
@@ -31,20 +31,27 @@ export function reclaim(db: Db, chat: string, what: string, round: number, saved
   else {
     if (sha) save(db, job.card, round, chat, sha, 'silent', now);
     else if (!unknown) untouch(db, job.card, chat);
+    leftBehind(db, job.card, round, chat, behind);
     tell(db, chat, { what: 'late', card: job.card, try: round });
     putBack(db, job.card, 'silent', sha, false, now);
   }
   return { ok: true };
 }
 
-/** The other PC is back and sends what lay in a card folder whose try has ended meanwhile. null: nothing was changed there. */
+/** The card names what is in no commit, so that the next chat can look for it. */
+export function leftBehind(db: Db, card: string, round: number, chat: string, behind?: Behind): void {
+  if (behind?.files.length || behind?.unread)
+    db.run('insert or replace into behind values(?, ?, ?, ?, ?)', card, round, chat, JSON.stringify(behind.files), behind.unread ? 1 : 0);
+}
+
+/** The other PC is back and sends what lay in a card folder whose try has ended meanwhile, or it is found before the folder goes. null: nothing was changed there. */
 export function saveLate(db: Db, chat: string, card: string, round: number, sha: string | null, now: number): Result {
   if (!cardOf(db, card) || workOf(db, chat, card, round)) return no('NOT_OPEN');
   if (!sha) {
     untouch(db, card, chat);
     return { ok: true, note: 'nothing' };
   }
-  keepLate(db, card, round, chat, sha, 'other PC', now);
+  keepLate(db, card, round, chat, sha, 'found later', now);
   db.event(now, 'work.saved_late', card, chat);
   return { ok: true };
 }
@@ -62,7 +69,7 @@ export function keepLate(db: Db, card: string, round: number, chat: string, sha:
 export const handedIn = (job: JobRow | undefined): string | null => (job?.checking === 1 ? job.sha : null);
 
 /** The card is taken from whoever has it, with the work saved. saved: a newer commit of the chat's files, if there is one. */
-export function takeAway(db: Db, card: CardRow, saved: string | null, why: string, now: number): boolean {
+export function takeAway(db: Db, card: CardRow, saved: string | null, why: string, now: number, behind?: Behind): boolean {
   if (card.state === 'merging' && !db.run("delete from line where card = ? and state = 'waiting'", card.id)) return false; // it is being tested
   if (card.own) {
     dropOwn(db, card.id, now);
@@ -71,6 +78,7 @@ export function takeAway(db: Db, card: CardRow, saved: string | null, why: strin
   const job = db.one<JobRow>("select * from jobs where card = ? and kind = 'work'", card.id),
     newest = saved ?? handedIn(job);
   if (job && newest) save(db, card.id, job.try, job.chat, newest, why, now);
+  if (job) leftBehind(db, card.id, job.try, job.chat, behind);
   if (job) tell(db, job.chat, { what: 'late', card: card.id, try: job.try });
   putBack(db, card.id, why, newest ?? card.sha, false, now);
   return true;

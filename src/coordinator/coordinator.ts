@@ -30,7 +30,7 @@ import { Sight } from './sight.ts';
 import { Speaker } from './speaker.ts';
 import type { Parts } from './tester.ts';
 import { MINUTE } from './times.ts';
-import { lookAfterChats } from './watch.ts';
+import { Watch } from './watch.ts';
 
 export interface Settings {
   /** The project folder of the owner, and the branch that the crew works on. */
@@ -117,12 +117,14 @@ export class Coordinator {
       while (await this.line.tick());
     });
     this.#writing = new Again(() => writePlanFile(engine.db, root), 1000);
+    const log = settings.log ?? console.error,
+      watch = new Watch({ engine, vault, side: this.side, now, log });
     this.#watching = new Again(async () => {
       try {
         await this.side.layOut?.();
-        await lookAfterChats({ engine, vault, side: this.side, now });
+        await watch.look();
       } catch (error) {
-        (settings.log ?? console.error)(error); // the next minute tries again
+        log(error); // the next minute tries again
       }
     });
   }
@@ -171,7 +173,7 @@ export class Coordinator {
   #begin(): void {
     this.engine.changed = () => this.#changed();
     this.hand.resume();
-    this.#clock = setInterval(() => this.minute(), MINUTE * 1000);
+    this.#clock = setInterval(() => void this.minute(), MINUTE * 1000);
     this.#changed();
   }
   /** Whoever waits looks again, checks that nobody needs any more stop, the merge line has something to do, and the page and the plan file show it. */
@@ -182,10 +184,10 @@ export class Coordinator {
     this.#lining.ask();
     this.#writing.ask();
   }
-  /** Some things only need time. */
-  minute(): void {
+  /** Some things only need time. Comes when everything has been looked after. */
+  minute(): Promise<void> {
     this.engine.tick(this.#now());
-    this.#watching.ask();
+    return this.#watching.ask();
   }
 
   /** The chats ask again when it is back. */

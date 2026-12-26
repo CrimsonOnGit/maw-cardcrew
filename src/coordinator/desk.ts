@@ -2,7 +2,7 @@
 import { setImmediate as breath } from 'node:timers/promises';
 import type { Trouble } from '../shared/hand-in.ts';
 import type { Given, JobKind, Prepared } from '../shared/open.ts';
-import type { Age } from '../shared/place.ts';
+import type { Age, Folder, Saved } from '../shared/place.ts';
 import { Turns } from '../shared/turns.ts';
 import type { Engine } from './engine.ts';
 import type { Answer, ChatRow, Result, Told } from './rows.ts';
@@ -17,10 +17,14 @@ export interface Side {
   open?(where: { project: string; state: string; port: number }): Promise<void>;
   /** Puts back what is missing in .cardcrew/. */
   layOut?(): Promise<void>;
-  /** How long ago its chats gave their last sign of work. */
-  ages?(): Age[];
+  /** How long ago its chats gave their last sign of work, or only this one. */
+  ages?(chat?: string): Age[];
   /** The work that lies in the folder of a card, as a commit. */
-  saved?(card: string, round: number): Promise<{ sha: string | null } | null>;
+  saved?(card: string, round: number): Promise<Saved | null>;
+  /** The folders of all jobs, for how many seconds nothing has changed in one, and one is deleted. */
+  folders?(): Folder[];
+  quiet?(folder: Folder): number;
+  clear?(folder: Folder): Promise<void>;
   /** Comes when nothing is under way any more. */
   idle?(): Promise<void>;
 }

@@ -3,11 +3,11 @@ import { badPath, covers, fold, foldedClash, isProtected, unstorable } from '../
 import { LIMITS, TIMES } from '../times.ts';
 import type { Db } from '../db.ts';
 import type { Package } from '../packages.ts';
-import { no, type CardRow, type JobRow, type Result } from '../rows.ts';
+import { no, type Behind, type CardRow, type JobRow, type Result } from '../rows.ts';
 import { behindClick, cardOf, decline, isFree, lock, locksNow, allPaths, pathsOf, putBack, save, stopCard, touch, untouch, waitingCards } from './cards.ts';
 import { isRemoved, notLazy, tell, untell } from './crew.ts';
 import { endTest } from './features.ts';
-import { handedIn, jobOf, keepLate, workOf } from './lost.ts';
+import { handedIn, jobOf, keepLate, leftBehind, workOf } from './lost.ts';
 import { bodyOf, waitingPlan } from './plans.ts';
 import { noteReview } from './review.ts';
 
@@ -228,7 +228,7 @@ export function need(db: Db, chat: string, id: string, round: number, path: stri
 }
 
 /** saved: the chat's files, or null if it changed nothing. */
-export function giveBack(db: Db, chat: string, what: string, round: number, text: string, saved: string | null, now: number): Result {
+export function giveBack(db: Db, chat: string, what: string, round: number, text: string, saved: string | null, now: number, behind?: Behind): Result {
   const job = jobOf(db, chat, what, round);
   if (!job && saved) keepLate(db, what, round, chat, saved, 'given back too late', now);
   if (!job) return no('STALE');
@@ -251,7 +251,8 @@ export function giveBack(db: Db, chat: string, what: string, round: number, text
   }
   const newest = saved ?? handedIn(job);
   if (newest) save(db, job.card, round, chat, newest, 'given back', now);
-  else untouch(db, job.card, chat);
+  else if (!behind?.unread) untouch(db, job.card, chat);
+  leftBehind(db, job.card, round, chat, behind);
   notLazy(db, chat);
   putBack(db, job.card, 'given back', newest, false, now);
   const chats = db.count("select count(distinct chat) from declined where card = ? and kind = 'work'", job.card);

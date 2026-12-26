@@ -36,6 +36,7 @@ create table touched(card text not null, chat text not null, kept integer not nu
 create table declined(card text not null, chat text not null, kind text not null, try integer not null, text text not null default '', primary key(card, chat, kind, try));
 create table tries(card text not null, try integer not null, chat text not null, sha text not null, note text not null default '', at integer not null, primary key(card, try));
 create table saved(n integer primary key, card text not null, try integer not null, chat text not null, sha text not null, why text not null, at integer not null);
+create table behind(card text not null, try integer not null, chat text not null, files text not null, unread integer not null, primary key(card, try));
 create table reviews(n integer primary key, card text not null, try integer not null, chat text not null, sha text not null, verdict text not null, text text not null, at integer not null);
 create table line(id integer primary key, card text not null, try integer not null, sha text not null, base text, candidate text, state text not null, output text not null default '', passed_with text);
 create table features(

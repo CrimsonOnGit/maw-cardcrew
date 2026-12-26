@@ -195,5 +195,11 @@ export type Job =
   | { kind: 'checking'; card: string; try: number };
 export type Answer = Job | { kind: 'wait'; why: Waiting } | { kind: 'park'; why: 'idle' | 'no work' } | { kind: 'done' } | { kind: 'removed' };
 
-/** Text that stands for a commit when the PC of a chat is away, so that nobody can look whether there is work. */
+/** What stays in the folder of a try and is in no commit. unread: git could not read it, so nobody knows what lies there. */
+export interface Behind {
+  files: string[];
+  unread: boolean;
+}
+
+/** Text that stands for a commit when nobody can look whether there is work: the PC of the chat is away, or its files cannot be read. */
 export const UNKNOWN = 'UNKNOWN';

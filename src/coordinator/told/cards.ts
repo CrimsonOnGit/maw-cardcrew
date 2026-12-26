@@ -2,7 +2,7 @@
 import type { Open } from '../../shared/open.ts';
 import type { Bug } from '../../shared/plan-types.ts';
 import type { Db } from '../db.ts';
-import type { CardRow, FeatureRow, PlanBody, PlanRow } from '../rows.ts';
+import type { CardRow, ChatRow, FeatureRow, PlanBody, PlanRow } from '../rows.ts';
 import { cardOf } from '../rules/cards.ts';
 import { doneWhen, upstream } from '../rules/done-when.ts';
 import { requestOf } from '../rules/goals.ts';
@@ -79,6 +79,13 @@ export const notesOf = (db: Db, cards: string[], most: number): { card: string; 
     .slice(0, most)
     .map(({ card, chat, note }) => ({ card, who: nameOf(db, chat), text: note }));
 
+/** What the last try that could not be saved as a whole has left in its folder, if that lies on the PC of this chat. */
+function behindOf(db: Db, card: string, chat: string): WorkCard['behind'] {
+  const last = db.one<{ try: number; chat: string; files: string }>('select * from behind where card = ? order by try desc limit 1', card),
+    pcOf = (id: string): string | undefined => db.one<ChatRow>('select * from chats where id = ?', id)?.pc;
+  return last && pcOf(last.chat) === pcOf(chat) ? { dir: `.cardcrew/work/${card}-${last.try}`, files: JSON.parse(last.files) as string[] } : undefined;
+}
+
 const NOTES = 5;
 export async function workOn({ db, vault, sight }: Scene, chat: string, held: Held): Promise<{ card: WorkCard; open: Open }> {
   const row = cardOf(db, held.what)!,
@@ -103,6 +110,7 @@ export async function workOn({ db, vault, sight }: Scene, chat: string, held: He
       rely_on,
       before,
       notes,
+      behind: behindOf(db, id, chat),
       ...(aside ? { saved: 'aside' as const } : start !== main ? { saved: 'inside' as const } : {}),
     },
     open: {

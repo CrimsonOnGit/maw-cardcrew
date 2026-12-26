@@ -1,10 +1,11 @@
 // Everything that touches files where chats work, for one project folder. The same class serves the main PC and a second one.
-import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isClosedOff, setUp } from './apart.ts';
-import { writeWhole } from './disk.ts';
-import { changedIn, updateFolder, type Folder } from './folder.ts';
+import { deleted, writeWhole } from './disk.ts';
+import { changedIn, updateFolder, type Folder as OwnersFolder } from './folder.ts';
 import { GitFailed } from './git.ts';
 import type { Taken } from './hand-in.ts';
 import { hideIn, launchersIn, layOut, type Program, type Where } from './launch.ts';
@@ -50,8 +51,22 @@ export interface Age {
   age: number;
 }
 
+/** The folder of a job, also of one that is over. */
+export type Folder = Omit<Age, 'age'>;
+
+/** What lies in the folder of a card. sha: null if nothing has changed. */
+export interface Saved {
+  sha: string | null;
+  /** What is not in that commit. skipped: the part of it that is on the card. */
+  behind: { files: string[]; unread: false };
+  skipped: string[];
+}
+
 const INSTALLING =
   'The packages of the project are still being installed in your folder. If a program or a module is not found there, wait a minute and try again.\n\n';
+
+/** What a folder is called while it is being deleted. */
+const OLD = '.old';
 
 const whatOf = (open: Open): string => (open.kind === 'plan' ? open.about : open.kind === 'test' ? open.feature : open.card);
 const roundOf = (open: Open): number => (open.kind === 'plan' ? 0 : open.try);
@@ -84,6 +99,8 @@ export class Place {
     if (text) this.#store = JSON.parse(text) as Store;
     this.#where = { root: this.root, ...where };
     await this.layOut();
+    const work = path.join(this.root, '.cardcrew', 'work');
+    for (const name of (await readdir(work).catch(() => [])).filter((entry) => entry.endsWith(OLD))) await deleted(path.join(work, name)).catch(() => {});
   }
   /** Puts back what is missing in .cardcrew/. */
   async layOut(): Promise<void> {
@@ -110,10 +127,10 @@ export class Place {
   }
   async #handIn(job: Work, command: string): Promise<Given> {
     try {
-      const { sha, left, ignored, trouble } = await this.#take(job),
+      const { sha, left, ignored, skipped, trouble } = await this.#take(job),
         nothing = trouble.some(({ why }) => why === 'nothing') || (command === 'giveback' && sha === job.start);
       const inRoot = nothing && command === 'submit' ? await changedIn(this.root, job.files, job.protected) : [];
-      return { sha: nothing ? null : sha, left, ignored, trouble, ...(inRoot.length ? { inRoot } : {}) };
+      return { sha: nothing ? null : sha, left, ignored, trouble, ...(skipped.length ? { skipped } : {}), ...(inRoot.length ? { inRoot } : {}) };
     } catch (error) {
       if (!(error instanceof GitFailed)) throw error;
       return { sha: null, unreadable: error.message };
@@ -192,9 +209,10 @@ export class Place {
   // ---- signs of work, saving, and the owner's folder ----
 
   /** Only chats that have done something since their job began. */
-  ages(): Age[] {
+  ages(only?: string): Age[] {
     const now = Date.now();
     return Object.entries(this.#store.now).flatMap(([chat, key]) => {
+      if (only !== undefined && chat !== only) return [];
       const job = this.#store.all[key]!,
         files =
           job.kind === 'work' ? job.files.map((file) => path.join(this.#dir(job), file)) : job.kind === 'plan' ? [this.#planFile(chat)] : this.#notes(job),
@@ -202,14 +220,41 @@ export class Place {
       return last > job.at ? [{ chat, kind: job.kind, what: whatOf(job), try: roundOf(job), age: Math.max(0, Math.round((now - last) / 1000)) }] : [];
     });
   }
-  /** The work in the folder of a chat that is silent, or whose try has ended while this PC was away. sha: null if nothing has changed. null: there is no such folder. */
-  async saved(card: string, round: number): Promise<(Pick<Taken, 'left' | 'trouble'> & { sha: string | null }) | null> {
+  /** The work in the folder of a chat that is silent, or whose try has ended while this PC was away. null: it never had one. */
+  async saved(card: string, round: number): Promise<Saved | null> {
     const job = Object.values(this.#store.all).findLast((entry) => entry.kind === 'work' && entry.card === card && entry.try === round) as Work | undefined;
     if (!job) return null;
-    const { sha, left, trouble } = await this.#take(job);
-    return { sha: sha && sha !== job.start ? sha : null, left, trouble: trouble.filter(({ why }) => why !== 'nothing') };
+    const { sha, left, skipped } = await this.#take(job);
+    return { sha: sha && sha !== job.start ? sha : null, behind: { files: [...new Set([...skipped, ...left])], unread: false }, skipped };
   }
-  update(sha: string): Promise<Folder> {
+  folders(): Folder[] {
+    const found = new Map<string, Folder>();
+    for (const job of Object.values(this.#store.all))
+      if (job.kind !== 'plan') found.set(this.#dir(job), { chat: job.chat, kind: job.kind, what: whatOf(job), try: roundOf(job) });
+    return [...found].filter(([dir]) => existsSync(dir) && !this.#installing.has(dir)).map(([, folder]) => folder);
+  }
+  quiet({ kind, what, try: round }: Folder): number {
+    return (Date.now() - newest(this.#folder(kind, what, round))) / 1000;
+  }
+  /** It gets another name first. That fails if a program still uses it, and then all of it stays for now. */
+  async clear({ kind, what, try: round }: Folder): Promise<void> {
+    const dir = this.#folder(kind, what, round),
+      old = dir + OLD;
+    await deleted(old);
+    if (
+      !(await rename(dir, old).then(
+        () => true,
+        () => false,
+      ))
+    )
+      return;
+    await Promise.all([old, `${dir}-saved`, `${dir}.diff`].map((entry) => deleted(entry).catch(() => {})));
+    const current = new Set(Object.values(this.#store.now));
+    for (const [key, job] of Object.entries(this.#store.all))
+      if (!current.has(key) && job.kind !== 'plan' && this.#dir(job) === dir) delete this.#store.all[key];
+    await this.#save();
+  }
+  update(sha: string): Promise<OwnersFolder> {
     return updateFolder(this.#parts.vault, this.root, this.#parts.branch ?? 'main', sha);
   }
 
@@ -224,8 +269,9 @@ export class Place {
     this.#writing = written.catch(() => {});
     return written;
   }
-  #dir(job: Open): string {
-    const name = `${whatOf(job)}-${roundOf(job)}${job.kind === 'review' ? '-review' : job.kind === 'test' ? '-try' : ''}`;
+  #dir = (job: Open): string => this.#folder(job.kind, whatOf(job), roundOf(job));
+  #folder(kind: JobKind, what: string, round: number): string {
+    const name = `${what}-${round}${kind === 'review' ? '-review' : kind === 'test' ? '-try' : ''}`;
     return path.join(this.root, '.cardcrew', 'work', name);
   }
   #note = (chat: string): string => path.join(this.root, '.cardcrew', 'notes', `${short(chat)}.md`);

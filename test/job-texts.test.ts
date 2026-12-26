@@ -97,6 +97,11 @@ test('what a card says only in some cases', () => {
     /good for: .*\nThese files belong together: one undo stack\. Read what matters in all of them before you change the first one, and keep names and formats the same everywhere\.\n\nYour folder/,
   );
   match(work(ME, { ...card, change: many }, b), /\nThese files belong together\. Read what matters/);
+  const behind = { dir: '.cardcrew/work/C09-1', files: ['a.txt', 'b.txt'] };
+  match(
+    work(ME, { ...card, dir: '.cardcrew/work/C09-2', saved: 'inside', behind }, b),
+    /Go on from there\.\nThese files of an earlier try were not saved, because .+: a\.txt, b\.txt\. They still lie in \.cardcrew\/work\/C09-1\. Take over by hand what you need\.\n\nFiles/,
+  );
   match(work(ME, { ...card, saved: 'inside' }, b), /Work only there\.\nIt already contains the work of an earlier try\. Go on from there\.\n\nFiles/);
   match(
     work(ME, { ...card, saved: 'aside' }, b),

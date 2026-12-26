@@ -2,7 +2,7 @@
 import type { Commands, Joined as JoinedPlan } from '../shared/plan-types.ts';
 import { Db } from './db.ts';
 import type { Package } from './packages.ts';
-import { no, type Answer, type JobRow, type LineRow, type Result, type Told } from './rows.ts';
+import { no, type Answer, type Behind, type JobRow, type LineRow, type Result, type Told } from './rows.ts';
 import { TIMES } from './times.ts';
 import { keepGoing, settle } from './rules/alone.ts';
 import { asks, type Asks } from './rules/asks.ts';
@@ -103,8 +103,8 @@ export class Engine {
     return this.#do(now, (db) => this.#then(db, now, tried(db, chat, feature, round, works, text, now)));
   }
   /** what: the card, the feature, or what the planning job is about. saved: a commit of the chat's files, or null. */
-  giveBack(chat: string, what: string, round: number, text: string, saved: string | null, now: number): Result {
-    return this.#do(now, (db) => this.#then(db, now, work.giveBack(db, chat, what, round, text, saved, now)));
+  giveBack(chat: string, what: string, round: number, text: string, saved: string | null, now: number, behind?: Behind): Result {
+    return this.#do(now, (db) => this.#then(db, now, work.giveBack(db, chat, what, round, text, saved, now, behind)));
   }
   planJob(chat: string): PlanJob | null {
     return planJob(this.db, chat);
@@ -129,8 +129,8 @@ export class Engine {
   overdue(now: number): JobRow[] {
     return this.#do(now, (db) => lost.overdue(db, now));
   }
-  reclaim(chat: string, what: string, round: number, saved: string | null, now: number): Result {
-    return this.#do(now, (db) => this.#then(db, now, lost.reclaim(db, chat, what, round, saved, now)));
+  reclaim(chat: string, what: string, round: number, saved: string | null, now: number, behind?: Behind): Result {
+    return this.#do(now, (db) => this.#then(db, now, lost.reclaim(db, chat, what, round, saved, now, behind)));
   }
   checkPassed(chat: string, card: string, round: number, sha: string, note: string, now: number): Result {
     return this.#do(now, (db) => work.checkPassed(db, chat, card, round, sha, note, now));
@@ -150,8 +150,8 @@ export class Engine {
   inTheWay(): { card: string; try: number; chat: string | null }[] {
     return line.inTheWay(this.db);
   }
-  clearWay(card: string, round: number, saved: string | null, now: number): Result {
-    return this.#do(now, (db) => line.clearWay(db, card, round, saved, now));
+  clearWay(card: string, round: number, saved: string | null, now: number, behind?: Behind): Result {
+    return this.#do(now, (db) => line.clearWay(db, card, round, saved, now, behind));
   }
   ownTurn(now: number): void {
     this.#do(now, (db) => line.ownTurn(db));

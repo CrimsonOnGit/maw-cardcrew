@@ -41,6 +41,8 @@ export interface Taken {
   left: string[];
   /** In a listed folder, but git ignores them. They stay behind too. */
   ignored: string[];
+  /** Files on the card that are missing from the commit, because of the trouble with them. */
+  skipped: string[];
   /** Empty: it can be handed in. */
   trouble: Trouble[];
 }
@@ -69,7 +71,7 @@ const TRIES = 4;
 
 /** Takes the files on the card. Git gives up if a file vanishes while it is being read, so it gets more than one try. */
 export async function take(vault: Vault, dir: string, card: HandIn): Promise<Taken> {
-  if (!(await look(dir))?.isDirectory()) return { sha: card.start, files: [], left: [], ignored: [], trouble: [{ why: 'no folder' }] };
+  if (!(await look(dir))?.isDirectory()) return { sha: card.start, files: [], left: [], ignored: [], skipped: [], trouble: [{ why: 'no folder' }] };
   for (let tries = 1; ; tries++)
     try {
       return await takeOnce(vault, dir, card);
@@ -108,6 +110,7 @@ function takeOnce(vault: Vault, dir: string, card: HandIn): Promise<Taken> {
       files,
       left,
       ignored: (await ignoredOnCard(dir, card, hidden)).filter((file) => !files.includes(file)),
+      skipped: trouble.map((entry) => entry.path!),
       trouble: trouble.length ? [...trouble, ...found.filter(({ why }) => why !== 'nothing')] : found,
     };
   });
@@ -267,7 +270,7 @@ async function keys(vault: Vault, files: Changed[], gone: Changed[], allowed: st
 
 /** A commit that came from the other PC. Only its files count: every path is looked at again, and the commit is written anew. */
 export async function accept(vault: Vault, sha: string, card: HandIn): Promise<Taken> {
-  const refused = (trouble: Trouble[]): Taken => ({ sha: '', files: [], left: [], ignored: [], trouble });
+  const refused = (trouble: Trouble[]): Taken => ({ sha: '', files: [], left: [], ignored: [], skipped: [], trouble });
   if (!(await vault.has(sha))) return refused([{ why: 'missing' }]);
   if (sha !== card.start) {
     const parents = (await vault.run(['rev-list', '--parents', '-n', '1', sha])).out.toString().trim().split(' ').slice(1);
@@ -278,5 +281,5 @@ export async function accept(vault: Vault, sha: string, card: HandIn): Promise<T
     trouble = [...strange, ...(await examine(vault, card, sha))];
   if (trouble.some(({ why }) => why !== 'key' && why !== 'nothing')) return refused(trouble);
   const own = files.length ? await vault.commit(await vault.treeOf(sha), [card.start], card.message, card.when) : card.start;
-  return { sha: own, files, left: [], ignored: [], trouble };
+  return { sha: own, files, left: [], ignored: [], skipped: [], trouble };
 }

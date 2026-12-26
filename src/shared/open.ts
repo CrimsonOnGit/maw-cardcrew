@@ -61,6 +61,8 @@ export interface Given {
   left?: string[];
   ignored?: string[];
   trouble?: Trouble[];
+  /** Files of the card that are not in that commit, because of the trouble with them. */
+  skipped?: string[];
   /** Git could not read the files, and this is what it says. */
   unreadable?: string;
   /** Files of the card that changed in the project folder instead. */

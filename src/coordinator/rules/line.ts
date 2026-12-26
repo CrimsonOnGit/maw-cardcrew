@@ -1,7 +1,7 @@
 // The merge line: building a candidate, noting its result, moving `main`. And what happens while `main` is broken.
 import { fold, foldedClash } from '../../shared/paths.ts';
 import type { Db } from '../db.ts';
-import { no, type CardRow, type JobRow, type LineRow, type Result } from '../rows.ts';
+import { no, type Behind, type CardRow, type JobRow, type LineRow, type Result } from '../rows.ts';
 import { addCard, allPaths, cardOf, dropOwn, finishCard, inEachOthersWay, isFree, lock, locksNow, pathsOf, putBack, UNFINISHED } from './cards.ts';
 import { tell } from './crew.ts';
 import { featureLanded } from './features.ts';
@@ -123,9 +123,9 @@ export function inTheWay(db: Db): { card: string; try: number; chat: string | nu
     .map((card) => ({ card: card.id, try: card.try, chat: db.one<JobRow>("select * from jobs where card = ? and kind = 'work'", card.id)?.chat ?? null }));
 }
 /** It gives way, with the work saved. saved: the newest files of its chat, if there are any. */
-export function clearWay(db: Db, id: string, round: number, saved: string | null, now: number): Result {
+export function clearWay(db: Db, id: string, round: number, saved: string | null, now: number, behind?: Behind): Result {
   if (!inTheWay(db).some((entry) => entry.card === id && entry.try === round)) return no('NOT_OPEN');
-  return takeAway(db, cardOf(db, id)!, saved, 'gave way', now) ? { ok: true } : no('LANDING');
+  return takeAway(db, cardOf(db, id)!, saved, 'gave way', now, behind) ? { ok: true } : no('LANDING');
 }
 
 // ---- the owner's own commits ----

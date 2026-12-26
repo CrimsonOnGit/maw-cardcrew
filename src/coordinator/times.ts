@@ -5,6 +5,8 @@ export const HOUR = 60 * MINUTE;
 export const TIMES = {
   /** A job without a sign of work goes back. */
   quiet: 20 * MINUTE,
+  /** If the files of a silent chat cannot be read, its card waits for so long. */
+  unread: 10 * MINUTE,
   /** A chat counts as online after its last command. */
   online: 30 * MINUTE,
   /** It will ask again by itself: a chat that waits asks at least this often. */
