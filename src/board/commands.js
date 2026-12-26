@@ -25,7 +25,7 @@ export function commands({ picture: { setup }, press }) {
     return h(
       'div',
       { class: 'told', role: 'status' },
-      h('p', null, sign('checking'), h('b', null, 'Your project is being tested in a new folder.')),
+      h('p', null, sign('loading'), h('b', null, 'Your project is being tested in a new folder.')),
       h('p', { class: 'soft' }, now.setup ? 'Installing its packages can take some minutes.' : 'This takes about as long as your check, a few times over.'),
     );
   if (state === 'missing' && found) return missing(found.missing, press);

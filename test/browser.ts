@@ -108,6 +108,12 @@ export class Stage {
     this.picture = { ...this.picture, ...change };
     this.live.changed();
   }
+  /** Something else changes, and the page has drawn it. */
+  async redraw(page: Page): Promise<void> {
+    const name = `${this.picture.project.name}.`;
+    this.show({ project: { ...this.picture.project, name } });
+    await page.locator('h1', { hasText: name }).waitFor({ state: 'attached' });
+  }
   async end(): Promise<void> {
     for (const one of this.#end) await one();
   }

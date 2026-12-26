@@ -157,7 +157,7 @@ test('a whole project from a plain folder to a new request, by clicking only', {
       await approve('Stage 2: Weights');
       await sees(page.getByRole('heading', { name: 'Converter page is ready to try' }).waitFor({ timeout: 60_000 }));
       ok(!chats.some((chat) => /All cards are finished/.test(chat.last)), 'nobody goes while the owner still has to try something');
-      await page.getByRole('button', { name: 'Try it' }).click();
+      await page.getByRole('button', { name: 'Try it', exact: true }).click();
       await sheet.getByRole('button', { name: 'Works', exact: true }).click();
       await sheet.getByRole('button', { name: 'Report a problem' }).waitFor();
       await page.keyboard.press('Escape');

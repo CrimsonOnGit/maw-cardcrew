@@ -66,7 +66,7 @@ describe('what needs the owner', { concurrency: 4 }, () => {
       () => only('silent'),
       async (_, page) => {
         match(await call(page).innerText(), /maple has probably stopped[^]*no sign for 15 minutes[^]*Freebuff[^]*continue/);
-        match(await page.locator('.seat', { hasText: 'maple' }).innerText(), /working\s+for 25 minutes\s+no sign for 15 minutes/);
+        match(await page.locator('.seat', { hasText: 'maple' }).innerText(), /building\s+for 25 minutes\s+no sign for 15 minutes/);
       },
     ),
   );
@@ -109,8 +109,7 @@ describe('what needs the owner', { concurrency: 4 }, () => {
       async (stage, page) => {
         match(await call(page).innerText(), /Stage 2 is nearly built[^]*Type numbers[^]*Works[^]*C6 Dark look[^]*Weights/);
         await call(page).getByLabel('What should change first?').fill('Bigger letters.');
-        stage.show({ lastHour: 9 });
-        await page.getByText('9 in the last hour').waitFor();
+        await stage.redraw(page);
         await press(page, 'Plan the next stage');
         await stage.sent([['stage', { goal: 1, text: 'Bigger letters.' }]], READS);
         await press(page, 'Type numbers');

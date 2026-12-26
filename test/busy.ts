@@ -105,7 +105,6 @@ export const busyPicture = (more: Partial<Picture> = {}): Picture =>
     needs: NEEDS,
     limit: { text: '5 of 6 chats are busy. One more would help.' } as Picture['limit'],
     progress: { cards: { done: 2, all: 12 }, features: { done: 1, all: 3 } },
-    lastHour: 2,
     alone: true,
     away: NIGHT,
     ideas: IDEAS,

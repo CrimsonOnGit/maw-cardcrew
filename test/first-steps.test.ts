@@ -133,8 +133,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         await form.getByLabel('Check').fill('node --test');
         await form.getByText('Files with rules of their own').click();
         await form.getByLabel('Files that may be long').fill('data/\n\n words.txt ');
-        stage.show({ lastHour: 1 });
-        await page.getByText('1 in the last hour').waitFor();
+        await stage.redraw(page);
         equal(await form.getByLabel('Check').inputValue(), 'node --test', 'a new picture leaves it alone');
         ok(await form.getByLabel('Files that may be long').isVisible(), 'and what was unfolded');
         await form.getByRole('button', { name: 'Use these' }).click();

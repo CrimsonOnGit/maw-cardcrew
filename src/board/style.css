@@ -37,19 +37,20 @@
   --joining: #63e0d3;
   --done: #84e2a0;
   --needs: var(--call);
+  --repair: #ff9d94;
 
-  /* the features of the project, one after the other */
-  --feature-0: #f0824f;
-  --feature-1: #2fb3c4;
-  --feature-2: #e06aa8;
-  --feature-3: #9384f5;
-  --feature-4: #79b356;
-  --feature-5: #4f8ff0;
-  --feature-6: #c98b5a;
-  --feature-7: #c65fd6;
-  --feature-8: #3fae8a;
-  --feature-9: #d9626a;
-  --feature-none: #8a97b3;
+  /* the parts of the project, one after the other */
+  --part-0: #f0824f;
+  --part-1: #2fb3c4;
+  --part-2: #e06aa8;
+  --part-3: #9384f5;
+  --part-4: #79b356;
+  --part-5: #4f8ff0;
+  --part-6: #c98b5a;
+  --part-7: #c65fd6;
+  --part-8: #3fae8a;
+  --part-9: #d9626a;
+  --part-none: #8a97b3;
 
   /* letters */
   --text: 'Segoe UI Variable Text', 'Segoe UI', system-ui, 'Noto Sans', 'DejaVu Sans', sans-serif;
@@ -68,24 +69,23 @@
   --round-card: 9px;
   --round: 12px;
   --round-large: 14px;
-  --mark: 16px;
   --gap: 28px;
   --who: 216px;
   --face: 54px;
   --side: 350px;
 }
 
-[data-f='0'] { --f: var(--feature-0); }
-[data-f='1'] { --f: var(--feature-1); }
-[data-f='2'] { --f: var(--feature-2); }
-[data-f='3'] { --f: var(--feature-3); }
-[data-f='4'] { --f: var(--feature-4); }
-[data-f='5'] { --f: var(--feature-5); }
-[data-f='6'] { --f: var(--feature-6); }
-[data-f='7'] { --f: var(--feature-7); }
-[data-f='8'] { --f: var(--feature-8); }
-[data-f='9'] { --f: var(--feature-9); }
-[data-f='none'] { --f: var(--feature-none); }
+[data-f='0'] { --f: var(--part-0); }
+[data-f='1'] { --f: var(--part-1); }
+[data-f='2'] { --f: var(--part-2); }
+[data-f='3'] { --f: var(--part-3); }
+[data-f='4'] { --f: var(--part-4); }
+[data-f='5'] { --f: var(--part-5); }
+[data-f='6'] { --f: var(--part-6); }
+[data-f='7'] { --f: var(--part-7); }
+[data-f='8'] { --f: var(--part-8); }
+[data-f='9'] { --f: var(--part-9); }
+[data-f='none'] { --f: var(--part-none); }
 
 [data-s='planning'] { --s: var(--planning); }
 [data-s='working'] { --s: var(--working); }
@@ -101,6 +101,7 @@
 [data-s='joining'] { --s: var(--joining); }
 [data-s='done'] { --s: var(--done); }
 [data-s='needs'] { --s: var(--needs); }
+[data-s='repair'] { --s: var(--repair); }
 [data-s='soft'] { --s: var(--soft); }
 
 /* ---- everywhere ---- */
@@ -214,21 +215,6 @@ body.offline .crew .face * { animation: none; }
 .meanwhile .name { text-align: left; }
 .meanwhile .name:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-/* ---- the project: one mark for each card, by its feature ---- */
-.goalline { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; margin-bottom: 12px; }
-.goalline b { font: 700 var(--size-number)/1 var(--head); }
-.goalline span { color: var(--soft); }
-.goalline .limit { color: var(--ink); }
-.features { display: flex; flex-wrap: wrap; gap: 14px 10px; }
-.feature { flex: var(--n) 1 96px; min-width: 0; }
-.marks { display: flex; gap: 3px; height: var(--mark); }
-.mark { flex: 1; border-radius: 4px; background: color-mix(in srgb, var(--f) 24%, var(--ground)); }
-.mark.on { background: var(--f); }
-.mark.going { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--f) 55%, var(--ground)) 0 5px, color-mix(in srgb, var(--f) 24%, var(--ground)) 5px 10px); }
-.feature :is(strong, .name) { display: block; font: 600 var(--size-feature)/1.2 var(--head); margin-top: 8px; }
-.feature .name:hover, .link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.feature .state { font-size: var(--size-small); }
-
 /* ---- the crew: a row for each chat, and its cards travel to the right ---- */
 .crew { display: grid; grid-template-columns: var(--who) repeat(4, minmax(0, 1fr)); background: var(--panel); border-radius: var(--round-large); overflow: hidden; padding-bottom: 10px; }
 .crew.empty { display: block; padding: 16px 20px 18px; }
@@ -250,20 +236,11 @@ body.offline .crew .face * { animation: none; }
 .cell:nth-of-type(odd) { background: var(--band); }
 .cell::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; background: var(--rail); }
 .seat.free .cell::before { opacity: 0.45; }
+.crew .limit { grid-column: 1 / -1; padding: 12px 20px 4px; color: var(--soft); }
 .idle { position: absolute; left: calc(var(--who) + 20px); right: 20px; top: 50%; translate: 0 -50%; color: var(--soft); }
 .idle span { background: var(--ground); border-radius: 20px; padding: 5px 14px; display: inline-block; }
 .idle b { color: var(--ink); font-weight: 600; }
 :is([data-s='quiet'], [data-s='parked'], [data-s='out'], [data-s='left']) .who .face { opacity: 0.65; }
-
-/* ---- a card: its colour is its feature ---- */
-.card { position: relative; z-index: 1; display: block; width: 100%; min-width: 0; padding: 8px 11px 9px; border-radius: var(--round-card); background: color-mix(in srgb, var(--f) 44%, #18202f); transition: background-color 0.15s; }
-.card:hover { background: color-mix(in srgb, var(--f) 58%, #18202f); }
-.card .title { display: block; font-weight: 600; line-height: 1.25; }
-.card .num { font-family: var(--head); color: color-mix(in srgb, var(--f) 38%, #fff); }
-.card .state { font-size: var(--size-small); color: color-mix(in srgb, var(--s) 72%, #fff); }
-.card.calls-you { box-shadow: 0 0 0 2px var(--call); }
-.card.visited .title { padding-right: 28px; }
-.card .guest { position: absolute; right: 5px; top: -11px; width: 34px; height: 36px; }
 
 /* ---- what comes next, what has happened, and every card ---- */
 .under { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px 32px; }
@@ -276,6 +253,18 @@ body.offline .crew .face * { animation: none; }
 .feed .i { color: var(--s); }
 .feed small { display: block; color: var(--soft); font-size: var(--size-small); }
 .feed time { color: var(--soft); font-size: var(--size-small); }
+.feed li .i { animation: var(--move, m-pop) 0.8s cubic-bezier(0.3, 1.3, 0.5, 1) var(--late, 0s) 1 both; }
+[data-m='done'] { --move: m-draw; } [data-m='working'] { --move: m-swing; } [data-m='handed'] { --move: m-up; }
+[data-m='reviewing'] { --move: m-blink; } [data-m='joining'] { --move: m-down; } [data-m='planning'] { --move: m-write; }
+[data-m='wrench'] { --move: m-swing; } [data-m='needs'] { --move: m-shake; }
+@keyframes m-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes m-pop { from { transform: scale(0.3); } }
+@keyframes m-swing { 0%, 100% { transform: none; } 25% { transform: rotate(-32deg); } 60% { transform: rotate(20deg); } }
+@keyframes m-up { from { transform: translateY(9px); opacity: 0; } }
+@keyframes m-down { from { transform: translateY(-9px); opacity: 0; } }
+@keyframes m-blink { 0%, 100% { transform: none; } 40%, 55% { transform: scaleY(0.1); } }
+@keyframes m-write { 0%, 100% { transform: none; } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(2px, -1px); } 75% { transform: translate(-2px, 2px); } }
+@keyframes m-shake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
 .all { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 .all ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; }
 .all h2 .state { font: 400 var(--size)/1.3 var(--text); margin-left: 10px; }
@@ -407,7 +396,8 @@ dialog section > p { margin-top: 6px; }
 @keyframes read { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* The signs of what has just happened move once, and only a little. */
+  *:not(.feed .i), *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 /* ---- smaller windows ---- */
@@ -426,7 +416,6 @@ dialog section > p { margin-top: 6px; }
 @media (max-width: 700px) {
   :root { --gap: 14px; --face: 46px; }
   .top .end { margin-left: 0; }
-  .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .crew { display: block; padding: 4px 0 8px; }
   .crew .colhead:not(:first-child), .pc i { display: none; }
   .pc { display: block; }
@@ -439,6 +428,5 @@ dialog section > p { margin-top: 6px; }
   .cell::before, .cell:empty { display: none; }
   .idle { position: static; translate: none; }
   .idle span { background: none; padding: 0; }
-  .card .guest { top: 6px; right: 8px; }
   .next li { flex: 1 1 100%; }
 }

@@ -17,7 +17,6 @@ import { shownBroken, type ShownBroken } from './shown-broken.ts';
 import { shownCards, shownModules, type ShownCard } from './shown-cards.ts';
 import { shownFeatures, type ShownFeature, type Trying } from './shown-features.ts';
 import { story, type Happened } from './story.ts';
-import { HOUR } from './times.ts';
 import { shownWishes, type ShownWish } from './wishes.ts';
 
 export type { Need } from './needs.ts';
@@ -83,8 +82,6 @@ export interface Picture {
   limit: Limit;
   progress: Record<'cards' | 'features', { done: number; all: number }>;
   features: ShownFeature[];
-  /** Cards that landed in the last 60 minutes. */
-  lastHour: number;
   chats: Seat[];
   pcs: { id: string; name: string; away: boolean; ago: number }[];
   cards: ShownCard[];
@@ -126,7 +123,6 @@ export function picture({ engine, now, project, stopped, folder, setup, tryout, 
       features: { done: features.filter(({ state }) => state === 'works').length, all: features.length },
     },
     features,
-    lastHour: db.count("select count(distinct card) from events where type = 'card.done' and at > ?", now - HOUR),
     chats: seats(db, now),
     pcs: db
       .all<{ id: string; name: string; seen: number }>('select id, name, seen from pcs where removed = 0 order by rowid')
@@ -160,7 +156,6 @@ export const emptyPicture = (project: Picture['project']): Picture => ({
   limit: { text: '', useful: 0, here: 0 },
   progress: { cards: { done: 0, all: 0 }, features: { done: 0, all: 0 } },
   features: [],
-  lastHour: 0,
   chats: [],
   pcs: [],
   cards: [],

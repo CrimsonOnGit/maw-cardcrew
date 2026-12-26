@@ -1,11 +1,14 @@
 // The page: it signs in, follows the crew and draws what it is told. It decides nothing itself.
 import { all, live } from './board.js';
 import { firstVersion, requests, steps } from './begin.js';
+import { project } from './bar.js';
 import { h, show } from './dom.js';
 import { newChat } from './joining.js';
 import { Link } from './link.js';
 import { ideas } from './ideas.js';
+import { mapping } from './mapping.js';
 import { away, meanwhile } from './meanwhile.js';
+import { now } from './now.js';
 import { needs } from './panels.js';
 import { fetched, sheets } from './sheets.js';
 import { clock } from './words.js';
@@ -25,6 +28,8 @@ const at = {
   tab: 'live',
   /** The point that is unfolded. null: the first one. '': none. @type {string | null} */
   open: null,
+  /** The card that the bar and the map tell about, or ''. */ chosen: '',
+  /** The room for the map. */ wide: 0,
   /** @type {Sheet | null} */ sheet: null,
   /** How the card at the side stood when it was fetched. */
   stood: '',
@@ -114,6 +119,8 @@ sheet.addEventListener('click', (event) => event.target === sheet && sheet.close
 
 // ---- drawing ----
 
+window.addEventListener('resize', () => at.tab === 'map' && draw());
+
 /** @param {Shown} picture */
 function top(picture) {
   const ready = at.state === 'live';
@@ -137,7 +144,7 @@ function top(picture) {
     'header',
     { class: 'top' },
     h('div', null, h('h1', null, picture.project.name), h('p', { class: 'soft', title: picture.project.root }, `Branch ${picture.project.branch}`)),
-    h('nav', { class: 'tabs', 'aria-label': 'Views' }, tab('live', 'Live'), tab('all', 'All cards')),
+    h('nav', { class: 'tabs', 'aria-label': 'Views' }, tab('live', 'Live'), tab('map', 'Map'), tab('all', 'All cards')),
     h(
       'div',
       { class: 'end' },
@@ -205,6 +212,15 @@ function draw() {
   const card = (id) => open({ kind: 'card', id });
   /** @param {string} id */
   const feature = (id) => open({ kind: 'feature', id });
+  const telling = {
+    ...around,
+    chosen: at.chosen,
+    wide: at.wide,
+    choose: (/** @type {string} */ id) => {
+      at.chosen = id;
+      draw();
+    },
+  };
   document.body.classList.toggle('offline', state !== 'live');
   show(
     page,
@@ -217,10 +233,19 @@ function draw() {
       h(
         'main',
         { class: 'main', 'data-key': at.tab },
-        ...(at.tab === 'live' ? [meanwhile(around), steps(around), requests(around), live(picture, card, feature)] : [all(picture, card)]),
+        ...(at.tab === 'live'
+          ? [meanwhile(around), steps(around) ?? now(around), requests(around), project(telling), live(picture, card)]
+          : at.tab === 'map'
+            ? [now(around), mapping(telling)]
+            : [all(picture, card, feature)]),
       ),
     ),
   );
+  const room = page.querySelector('.scroll')?.clientWidth;
+  if (room && room !== at.wide) {
+    at.wide = room;
+    return draw();
+  }
   sheets(sheet, at.sheet, { picture, press, copy, say, open, data: at.data, close: () => open(null) });
   if (at.stood !== standing()) fetching();
 }

@@ -235,7 +235,7 @@ const PANELS = {
     title: 'New packages for your folder',
     body: [
       state === 'installing'
-        ? p(sign('checking'), ' They are being installed.')
+        ? p(sign('loading'), ' They are being installed.')
         : p('A finished card has brought new packages. Until they are installed in your folder, your project may not run there.'),
       state === 'failed' && output(text),
     ],

@@ -1,7 +1,8 @@
-// The live board: how far the project is, a row for each chat whose cards travel to the right, what comes next and what has happened.
+// The live board: a row for each chat whose cards travel to the right, what comes next and what has happened.
 import { h, sign } from './dom.js';
 import { face } from './faces.js';
-import { ago, cardOf, chatOf, colour, count, featureOf, featureStands, long, named, stands, state } from './words.js';
+import { tile } from './tile.js';
+import { ago, cardOf, featureOf, featureStands, long, named, stands, state } from './words.js';
 
 /**
  * @import { Shown } from './link.js'
@@ -13,86 +14,24 @@ import { ago, cardOf, chatOf, colour, count, featureOf, featureStands, long, nam
 const NEXT = 6,
   EVENTS = 8;
 
-/** @param {Shown} picture @param {ShownCard} card @param {Open} open */
-function tile(picture, card, open) {
-  const { step, sign: name, words } = stands(picture, card),
-    guest = step === 'review' ? chatOf(picture, card.reviewer) : undefined;
-  return h(
-    'button',
-    {
-      type: 'button',
-      class: `card${card.place === 'needs' ? ' calls-you' : ''}${guest ? ' visited' : ''}`,
-      'data-key': card.id,
-      'data-f': colour(picture, card.feature),
-      onclick: () => open(card.id),
-    },
-    h('span', { class: 'title' }, h('span', { class: 'num' }, card.id), ' ', card.title),
-    state(name, words),
-    guest && face(guest, 'guest'),
-  );
-}
-
-// ---- the project ----
-
-/** @param {Shown} picture @param {Open} open */
-function project(picture, open) {
-  const { cards } = picture.progress,
-    others = picture.cards.filter(({ feature }) => !featureOf(picture, feature));
-  /** @param {ShownCard} card */
-  const mark = (card) => {
-    const { step } = stands(picture, card);
-    return h('i', { class: `mark ${step === 'done' ? 'on' : step === 'deck' ? '' : 'going'}` });
-  };
-  return h(
-    'section',
-    { 'aria-label': 'Your project', class: 'project' },
-    h(
-      'p',
-      { class: 'goalline' },
-      h('b', null, cards.all ? `${cards.done} of ${count(cards.all, 'card')} finished` : 'No cards yet'),
-      h('span', { class: 'limit' }, picture.limit.text),
-      picture.lastHour > 0 && h('span', null, `${picture.lastHour} in the last hour`),
-    ),
-    h(
-      'div',
-      { class: 'features' },
-      picture.features.map((feature) => {
-        const mine = picture.cards.filter((card) => card.feature === feature.id);
-        return h(
-          'div',
-          { class: 'feature', 'data-key': feature.id, 'data-f': colour(picture, feature.id), vars: { '--n': Math.max(1, mine.length) } },
-          h('div', { class: 'marks', 'aria-hidden': 'true' }, mine.map(mark)),
-          h('button', { type: 'button', class: 'name', onclick: () => open(feature.id) }, feature.title),
-          featureStands(feature),
-        );
-      }),
-      others.length > 0 &&
-        h(
-          'div',
-          { class: 'feature', 'data-key': ' other', 'data-f': 'none', vars: { '--n': others.length } },
-          h('div', { class: 'marks', 'aria-hidden': 'true' }, others.map(mark)),
-          h('strong', null, 'Other cards'),
-          h('span', { class: 'state', 'data-s': 'soft' }, `${others.filter((card) => card.state === 'done').length} of ${count(others.length, 'card')}`),
-        ),
-    ),
-  );
-}
-
 // ---- the crew ----
 
 const COLUMNS = /** @type {const} */ ([
   ['Building', 'build'],
   ['Checking', 'check'],
   ['Review', 'review'],
-  ['Joining the project', 'join'],
+  ['Being added', 'join'],
 ]);
+
+/** @type {Record<string, string>} */
+const WORDS = { working: 'building', quiet: 'no sign', parked: 'stopped', out: 'out of hours', left: 'gone' };
 
 /** What a chat without a card of its own does. @param {Shown} picture @param {Seat} chat */
 function without(picture, { word, job, role }) {
   if (word === 'reviewing') return ['Reviews ', named(picture, job)];
   if (word === 'trying') return ['Tries ', h('b', null, featureOf(picture, job)?.title ?? job)];
   if (word === 'planning') return ['Writes the plan.'];
-  if (word === 'parked') return ['Was told to stop, because there was nothing to do.'];
+  if (word === 'parked') return ['Had nothing to do. It goes on as soon as you write “continue” there.'];
   if (word === 'out') return ['Has no hours left. It is back as soon as you write “continue” there.'];
   if (word === 'quiet') return ['No sign of it.'];
   if (word === 'left') return ['Is not here any more.'];
@@ -112,7 +51,7 @@ function seat(picture, chat, mine, open) {
         'div',
         null,
         h('strong', null, chat.name),
-        state(chat.word, chat.word),
+        state(chat.word, WORDS[chat.word] ?? chat.word),
         h('span', { class: 'ago' }, `for ${long(chat.since)}`),
         chat.silent > 0 && h('span', { class: 'ago late' }, `no sign for ${long(chat.silent)}`),
       ),
@@ -161,24 +100,36 @@ function crew(picture, open) {
         ...seats.filter((chat) => chat.pc === pc).map((chat) => seat(picture, chat, cardsOf(chat), open)),
       ];
     }),
+    picture.limit.text && h('p', { class: 'limit' }, picture.limit.text),
   );
 }
 
 // ---- below it ----
 
-/** The colour and the sign of something that has happened. */
-const HAPPENED = /** @type {Record<string, string>} */ ({
-  'card.done': 'done',
-  'feature.works': 'done',
-  'main.fine': 'done',
-  'feature.to_try': 'needs',
-  'main.broken': 'needs',
-  'line.stopped': 'needs',
-  'plan.sent': 'planning',
-  'work.started': 'working',
-  'work.in': 'checking',
-  'card.approved': 'joining',
+/** The sign of something that has happened, and its colour. */
+const HAPPENED = /** @type {Record<string, [sign: string, colour: string]>} */ ({
+  'goal.new': ['told', 'ready'],
+  'report.new': ['told', 'ready'],
+  'card.done': ['done', 'done'],
+  'card.approved': ['reviewing', 'reviewing'],
+  'card.back': ['back', 'ready'],
+  'feature.works': ['done', 'done'],
+  'feature.to_try': ['try', 'needs'],
+  'feature.broken': ['wrench', 'repair'],
+  'main.broken': ['needs', 'repair'],
+  'main.fine': ['wrench', 'repair'],
+  'line.stopped': ['needs', 'needs'],
+  'plan.sent': ['planning', 'planning'],
+  'work.started': ['working', 'working'],
+  'work.in': ['handed', 'checking'],
 });
+/** When the page opens, the signs move one after the other. Later each one moves when it comes. @type {Map<number, number>} */
+const waits = new Map();
+/** @param {number} seq @param {number} n */
+const wait = (seq, n) => {
+  if (!waits.has(seq)) waits.set(seq, n * 0.18);
+  return { '--late': `${waits.get(seq)}s` };
+};
 
 /** @param {Shown} picture @param {Open} open */
 function next(picture, open) {
@@ -205,13 +156,13 @@ const happened = (picture) =>
     h(
       'ul',
       null,
-      picture.feed.slice(0, EVENTS).map(({ seq, at, type, card, text }) => {
-        const name = HAPPENED[type] ?? 'ready',
+      picture.feed.slice(0, EVENTS).map(({ seq, at, type, card, text }, n) => {
+        const [icon, colour] = HAPPENED[type] ?? ['ready', 'ready'],
           title = card && cardOf(picture, card)?.title;
         return h(
           'li',
-          { 'data-key': `event ${seq}`, 'data-s': name },
-          sign(name),
+          { 'data-key': `event ${seq}`, 'data-s': colour, 'data-m': icon, vars: wait(seq, n) },
+          sign(icon),
           h('span', null, text, title && h('small', null, title)),
           h('time', null, ago(Date.parse(picture.at) / 1000 - at)),
         );
@@ -220,22 +171,18 @@ const happened = (picture) =>
     ),
   );
 
-/** feature: opens a feature. @param {Shown} picture @param {Open} open @param {Open} feature */
-export const live = (picture, open, feature) => [
-  project(picture, feature),
-  crew(picture, open),
-  h('div', { class: 'under' }, next(picture, open), happened(picture)),
-];
+/** @param {Shown} picture @param {Open} open */
+export const live = (picture, open) => [crew(picture, open), h('div', { class: 'under' }, next(picture, open), happened(picture))];
 
-/** Every card, by its feature. @param {Shown} picture @param {Open} open */
-export function all(picture, open) {
-  /** @param {string} title @param {ShownCard[]} cards @param {Element | false} at */
-  const group = (title, cards, at) =>
+/** Every card, by its feature. feature: opens one. @param {Shown} picture @param {Open} open @param {Open} feature */
+export function all(picture, open, feature) {
+  /** @param {string} title @param {ShownCard[]} cards @param {Element | false} at @param {string} [id] */
+  const group = (title, cards, at, id) =>
     cards.length > 0 &&
     h(
       'section',
       { 'data-key': `all ${title}` },
-      h('h2', null, title, at),
+      h('h2', null, id ? h('button', { type: 'button', class: 'name', onclick: () => feature(id) }, title) : title, at),
       h(
         'ul',
         null,
@@ -245,11 +192,12 @@ export function all(picture, open) {
   return h(
     'div',
     { class: 'all' },
-    picture.features.map((feature) =>
+    picture.features.map((one) =>
       group(
-        feature.title,
-        picture.cards.filter((card) => card.feature === feature.id),
-        featureStands(feature),
+        one.title,
+        picture.cards.filter((card) => card.feature === one.id),
+        featureStands(one),
+        one.id,
       ),
     ),
     group(

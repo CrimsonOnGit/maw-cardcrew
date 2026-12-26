@@ -4,7 +4,7 @@ import { after, describe, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { Need, Picture, ShownFeature } from '../src/coordinator/picture.ts';
 import { cutOff, endBrowser, withStage } from './browser.ts';
-import { chat, feature, LONG, quietPicture } from './busy.ts';
+import { card, chat, feature, LONG, quietPicture } from './busy.ts';
 
 after(endBrowser);
 
@@ -126,8 +126,7 @@ describe('trying a feature on the page', { concurrency: 4 }, () => {
       await page.locator('dialog summary', { hasText: 'Doesn’t work' }).click();
       await page.getByLabel('What did you do?').fill('I typed 5.');
       // A new picture must not take away what is being written.
-      stage.show({ lastHour: 1 });
-      await page.getByText('1 in the last hour').waitFor({ state: 'attached' });
+      await stage.redraw(page);
       await page.getByLabel('What did you expect?').fill('5000 m');
       await page.getByLabel('What happened?').fill('5 m');
       await button(page, 'Send').click();
@@ -140,14 +139,19 @@ describe('trying a feature on the page', { concurrency: 4 }, () => {
   );
 
   test(
-    'every feature opens from the picture of the project, also one that is not built yet',
+    'every feature opens from the list of all cards, also one that is not built yet',
     withStage(
-      () => quietPicture({ features: [app({ state: 'works' }), feature('later', 'Volumes', { state: 'building', round: 0, done: 1, all: 4 })] }),
+      () =>
+        quietPicture({
+          features: [app({ state: 'works' }), feature('later', 'Volumes', { state: 'building', round: 0, done: 1, all: 4 })],
+          cards: [card('C1', 'Litres', 'later')],
+        }),
       async (_, page) => {
         await page.locator('.project').getByRole('button', { name: 'Convert lengths' }).click();
         await button(page, 'Open it').waitFor();
         await page.keyboard.press('Escape');
-        await page.locator('.project').getByRole('button', { name: 'Volumes' }).click();
+        await page.getByRole('button', { name: 'All cards' }).click();
+        await page.getByRole('heading', { name: 'Volumes' }).getByRole('button').click();
         match(await page.locator('dialog').innerText(), /1 of 4 cards/);
         deepEqual(await shown(page), []);
       },

@@ -1,7 +1,7 @@
 // Making elements, and bringing what is on the page up to date without touching what has stayed the same. All text goes in as text.
 
 const DRAWN = new Set(['svg', 'g', 'path', 'circle', 'rect', 'use']);
-const HANDLERS = /** @type {const} */ (['onclick', 'onsubmit', 'onkeydown', 'onchange', 'onpaste']);
+const HANDLERS = /** @type {const} */ (['onclick', 'onsubmit', 'onkeydown', 'onchange', 'oninput', 'onpaste']);
 
 /**
  * @typedef {Node | string | number | false | null | undefined} Part
@@ -25,7 +25,7 @@ export function h(tag, attributes, ...parts) {
 }
 
 /** A sign from the list in the page. @param {string} name */
-export const sign = (name) => h('svg', { class: name === 'checking' ? 'i turn' : 'i', 'aria-hidden': 'true' }, h('use', { href: `#${name}` }));
+export const sign = (name) => h('svg', { class: name === 'loading' ? 'i turn' : 'i', 'aria-hidden': 'true' }, h('use', { href: `#${name}` }));
 
 /** @param {Node} node */
 const keyOf = (node) => (node instanceof Element ? node.getAttribute('data-key') : null);

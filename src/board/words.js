@@ -33,30 +33,36 @@ export const chatOf = (picture, id) => picture.chats.find((chat) => chat.id === 
 /** @param {Shown} picture @param {string} id */
 export const named = (picture, id) => h('b', null, `${id} ${cardOf(picture, id)?.title ?? ''}`.trim());
 
-/** Each feature has a colour of its own, as long as there are enough. Cards without a feature share one. */
+/** Each part of the project has a colour of its own, as long as there are enough. Cards without one share a colour. */
 const COLOURS = 10;
-/** @param {Shown} picture @param {string} feature */
-export function colour(picture, feature) {
-  const n = picture.features.findIndex(({ id }) => id === feature);
+/** @param {Shown} picture @param {string} module */
+export function colour({ modules }, module) {
+  const n = modules.indexOf(module);
   return n < 0 ? 'none' : String(n % COLOURS);
 }
 
 /** What a card is doing: the column, the sign and the words. @param {Shown} picture @param {ShownCard} card @returns {{ step: 'deck' | 'build' | 'check' | 'review' | 'join' | 'done', sign: string, words: string }} */
-export function stands(picture, { id, place, state: at, checking, waits, reviewer }) {
+export function stands(picture, { id, place, state: at, checking, waits, reviewer, repair, worker }) {
   if (place === 'needs') return { step: at === 'review' ? 'review' : at === 'working' ? 'build' : 'deck', sign: 'needs', words: 'waits for you' };
-  if (at === 'working') return checking ? { step: 'check', sign: 'checking', words: 'checking' } : { step: 'build', sign: 'working', words: 'working' };
+  if (at === 'working')
+    return checking
+      ? { step: 'check', sign: 'checking', words: 'being checked' }
+      : { step: 'build', sign: 'working', words: `${chatOf(picture, worker)?.name ?? 'a chat'} builds it` };
   if (at === 'review') {
-    if (checking) return { step: 'check', sign: 'checking', words: 'checking' };
+    if (checking) return { step: 'check', sign: 'checking', words: 'being checked' };
     const who = chatOf(picture, reviewer)?.name;
-    return who ? { step: 'review', sign: 'reviewing', words: `${who} reviews` } : { step: 'review', sign: 'waiting', words: 'waits for a review' };
+    return who ? { step: 'review', sign: 'reviewing', words: `${who} reviews it` } : { step: 'review', sign: 'waiting', words: 'waits for a review' };
   }
   if (at === 'merging') {
     const tested = picture.line.some((entry) => entry.card === id && entry.testing);
-    return { step: 'join', sign: 'joining', words: tested ? 'joining' : 'waits to join' };
+    return { step: 'join', sign: 'joining', words: tested ? 'being added' : 'waits to be added' };
   }
   if (at === 'done') return { step: 'done', sign: 'done', words: 'finished' };
   if (at === 'stopped') return { step: 'deck', sign: 'planning', words: 'the planner looks at it' };
-  return { step: 'deck', sign: 'ready', words: waits.length ? `after ${waits.join(', ')}` : 'ready' };
+  if (picture.broken && !repair)
+    return { step: 'deck', sign: 'waiting', words: `waits for the repair${picture.broken.cards.length ? ` (${picture.broken.cards.join(', ')})` : ''}` };
+  if (waits.length) return { step: 'deck', sign: 'waiting', words: waits.length > 3 ? `after ${waits.length} other cards` : `after ${waits.join(', ')}` };
+  return { step: 'deck', sign: 'ready', words: 'ready to start' };
 }
 
 /** @param {ShownFeature} feature */

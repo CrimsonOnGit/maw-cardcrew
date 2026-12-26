@@ -38,8 +38,8 @@ function seen({ picture }, { tried, said, state: at }) {
 
 /** What a click has led to. @type {Record<Now['state'], (at: Now) => Element>} */
 const STANDS = {
-  preparing: () => state('checking', 'Getting it ready'),
-  starting: () => state('checking', 'Starting'),
+  preparing: () => state('checking', 'Getting it ready', 'loading'),
+  starting: () => state('checking', 'Starting', 'loading'),
   silent: () => state('needs', 'No answer yet'),
   running: () => state('working', 'It is running'),
   opened: () => state('done', 'Opened on your PC'),
@@ -65,7 +65,7 @@ function attempt({ picture, press }, feature) {
         'Your folder is behind, so this is a copy of the newest version. A page that keeps its data in the browser may start empty there.',
       ),
     now.packages && packages.state === 'fine' && h('p', null, 'They are installed now, so you can try again.'),
-    missing && packages.state === 'installing' && h('p', null, sign('checking'), ' The packages are being installed.'),
+    missing && packages.state === 'installing' && h('p', null, sign('loading'), ' The packages are being installed.'),
     missing && packages.state === 'failed' && h('pre', { tabindex: 0 }, packages.output),
     missing && packages.state !== 'installing' && button('Install the new packages', () => void press('folder/setup'), 'btn go'),
     now.output && h('pre', { tabindex: 0 }, now.output),

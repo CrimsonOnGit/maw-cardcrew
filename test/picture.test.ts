@@ -237,16 +237,6 @@ test('a finished part that nothing uses yet does not raise the number of feature
   deepEqual([features[0]!.state, features[0]!.done, features[0]!.all], ['building', 1, 2]);
 });
 
-test('it counts the cards that landed in the last hour, each of them once', async () => {
-  const w = fresh('A', 'B');
-  w.card('c1', ['a.ts']);
-  await w.build('c1', 10);
-  equal(look(w, 11).lastHour, 1);
-  for (let now = 60; now < H; now += 60) w.e.tick(now);
-  equal(look(w, H + 9).lastHour, 1);
-  equal(look(w, H + 11).lastHour, 0);
-});
-
 test('what has happened stands there in words, the newest first, with the title of a feature and not its id', async () => {
   const w = fresh('A', 'B', 'C');
   w.e.db.run("update chats set name = 'maple-8f2a' where id = 'A'");
