@@ -1,6 +1,7 @@
 // Carries out the commands of chats. Each answer has a number, and the last one is kept until the chat has read it.
 import { setImmediate as breath } from 'node:timers/promises';
-import type { Given } from '../shared/open.ts';
+import type { Trouble } from '../shared/hand-in.ts';
+import type { Given, JobKind } from '../shared/open.ts';
 import { Turns } from '../shared/turns.ts';
 import type { Engine } from './engine.ts';
 import type { Answer, ChatRow, Result, Told } from './rows.ts';
@@ -13,11 +14,38 @@ export interface Side {
   after(chat: string, reply: Reply): Promise<void>;
 }
 
+/** Why a command was not carried out, before the rules were even asked. */
+export type Slip = 'NOTHING' | 'TROUBLE' | 'UNREADABLE' | 'NO_COMMAND' | 'NO_REASON' | 'NO_PROBLEM' | 'EMPTY' | 'EVIDENCE' | 'TOUCHED' | 'WARNINGS';
+
+/** What the answer says besides. It is kept with the answer, because that may have to be given again. */
+export interface More {
+  kind?: JobKind;
+  /** For "need": the card. */
+  card?: string;
+  left?: string[];
+  ignored?: string[];
+  inRoot?: string[];
+  trouble?: Trouble[];
+  /** What git said. */
+  words?: string;
+  touched?: string[];
+  /** Lines without evidence. */
+  missing?: number[];
+  /** Problems or questions of a plan. */
+  problems?: string[];
+  /** How many cards a plan has, and how many of them can run side by side. */
+  cards?: number;
+  side?: number;
+  /** Chats found faults in this feature again and again, so the owner decides. */
+  toOwner?: boolean;
+}
 /** What became of a command. about: the card, the feature or the file. */
 export interface Said {
   command: string;
   about: string;
-  result: Result;
+  try?: number;
+  result: Result | { ok: false; code: Slip };
+  more?: More;
 }
 export interface Reply {
   no: number;
@@ -33,7 +61,7 @@ export interface Reply {
 }
 
 /** First everything that takes time, then one step that counts together with its answer or not at all. */
-export type Order = (chat: string, given: Given) => Promise<() => Pick<Said, 'about' | 'result'>>;
+export type Order = (chat: string, given: Given) => Promise<() => Omit<Said, 'command'>>;
 export interface Orders {
   /** Their answer holds no job, because the chat goes on with the one it has. */
   stay: Record<string, Order>;
