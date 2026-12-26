@@ -1,6 +1,7 @@
 // "Needs you": what each point says, and its buttons.
 import { h, sign } from './dom.js';
 import { changed } from './plan.js';
+import { goesOn } from './trying.js';
 import { cardOf, chatOf, count, featureOf, named } from './words.js';
 
 /**
@@ -79,7 +80,8 @@ const PANELS = {
     return {
       icon: 'try',
       title: `${feature?.title ?? id} is ready to try`,
-      body: who ? [p(`${who} has tried it:`), h('blockquote', null, feature?.tried.text)] : [p('No chat has tried this, so you are the first.')],
+      body: [p(feature?.try.say), p(who ? `${who} has tried it already.` : 'No chat has tried this, so you are the first.')],
+      acts: [button('Try it', () => around.open({ kind: 'feature', id }), true)],
     };
   },
   again: ({ card, feature }, { picture }) => ({
@@ -156,16 +158,37 @@ const PANELS = {
     body: [p(h('b', null, chatOf(picture, chat)?.name ?? 'A chat'), ' has had ', named(picture, card), ' for more than two hours.')],
   }),
   edits: ({ files }) => ({ icon: 'needs', title: 'Whose edit is this?', body: [p('These files in your folder were changed:'), list(files)] }),
-  folder: ({ by, files, text }, { press }) => ({
+  folder: ({ by, files, text }, { picture, press }) => ({
     icon: 'box',
     title: `Your folder is ${count(by, 'card')} behind`,
     body: [
       p('What is finished is safe, but it could not be put into your folder.'),
       files.length > 0 && p('These files are in the way: you have changed them, or a program holds them open.'),
       files.length > 0 && list(files),
+      ...picture.features
+        .filter((feature) => goesOn(feature) && !feature.now?.copy)
+        .map(({ id, title }) =>
+          h(
+            'p',
+            { class: 'line' },
+            h('span', null, h('b', null, title), ' still runs and may hold them.'),
+            button('Stop', () => press('try/stop', { feature: id })),
+          ),
+        ),
       text && output(text),
     ],
     acts: [button('Try again', () => press('folder'), true)],
+  }),
+  packages: ({ state, output: text }, { press }) => ({
+    icon: 'box',
+    title: 'New packages for your folder',
+    body: [
+      state === 'installing'
+        ? p(sign('checking'), ' They are being installed.')
+        : p('A finished card has brought new packages. Until they are installed in your folder, your project may not run there.'),
+      state === 'failed' && output(text),
+    ],
+    acts: state === 'installing' ? [] : [button('Install the new packages', () => press('folder/setup'), true)],
   }),
   list: ({ item, text }, { press }) => ({
     icon: 'needs',

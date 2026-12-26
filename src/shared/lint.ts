@@ -177,21 +177,25 @@ export function lintPlan(plan: Pick<Plan, 'cards' | 'features'>, input: LintInpu
 
 /** Kinds of files that are only shown. Opening any other kind could start a program. */
 const SHOWN = /\.(html?|svg|png|jpe?g|gif|webp|pdf|txt|md|csv|mp3|wav|mp4|webm)$/i;
+export const isShown = (file: string): boolean => SHOWN.test(file);
 const LOCAL_ADDRESS = /^http:\/\/(127\.0\.0\.1|localhost):(\d{1,5})(?:[/?#][^\s"'`<>\\]*)?$/;
+/** Where an address on this PC leads to. null: it is no such address. */
+export function localAddress(open: string): { host: string; port: number } | null {
+  const [, host = '', port = ''] = LOCAL_ADDRESS.exec(open) ?? [];
+  return Number(port) > 0 && Number(port) < 65536 ? { host, port: Number(port) } : null;
+}
 
 /** What the button "Open it" would open. cards: all cards of the plan, because the file may not exist yet. */
 export function openProblem(feature: Feature, cards: Card[], files: Files): string | null {
   const name = `Feature "${feature.id}"`,
     { open, run } = feature.try;
   if (!open) return null;
-  const address = LOCAL_ADDRESS.exec(open);
-  if (address && Number(address[2]) > 0 && Number(address[2]) < 65536)
-    return run ? null : `${name}: nothing answers at ${open} until something is started. Write the command for that under "run".`;
+  if (localAddress(open)) return run ? null : `${name}: nothing answers at ${open} until something is started. Write the command for that under "run".`;
   if (/^[a-z][a-z0-9+.-]+:/i.test(open))
     return `${name}: "open" is a file in the project or an address on this PC, such as http://127.0.0.1:3000/, but not "${open}".`;
   const bad = pathProblem(`${name}, "open"`, open, files);
   if (bad) return bad;
-  if (!SHOWN.test(open))
+  if (!isShown(open))
     return `${name}: "open" names ${open}, which is not a kind of file that is only shown. Opening it could start a program. Write a command under "run" instead.`;
   const key = fold(open);
   if (files.names.has(key) || cards.some((card) => card.change.some((path) => fold(path) === key || (/[\\/]$/.test(path) && key.startsWith(fold(path) + '/')))))

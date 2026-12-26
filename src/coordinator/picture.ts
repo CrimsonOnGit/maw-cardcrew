@@ -8,15 +8,18 @@ import { needs, type Need } from './needs.ts';
 import { names } from './story.ts';
 import type { SetUp } from './setup.ts';
 import { APPS } from '../shared/apps.ts';
-import type { CardRow, FeatureRow, FeatureState } from './rows.ts';
+import type { ShownPackages } from './packages-here.ts';
+import type { CardRow } from './rows.ts';
 import { UNFINISHED } from './rules/cards.ts';
 import { pcsAway } from './rules/chats.ts';
 import { seats, type Seat } from './seats.ts';
+import { shownFeatures, type ShownFeature, type Trying } from './shown-features.ts';
 import { story, type Happened } from './story.ts';
 import { HOUR } from './times.ts';
 
 export type { Need } from './needs.ts';
 export type { Seat, Word } from './seats.ts';
+export type { ShownFeature } from './shown-features.ts';
 
 /** So many things that have happened are shown. */
 const FEED = 50;
@@ -29,6 +32,8 @@ export interface PictureParts {
   stopped: Stopped | null;
   folder: Folder | null;
   setup: SetUp;
+  tryout: Trying;
+  packages: ShownPackages;
 }
 
 /** What the first version of a folder would hold. */
@@ -66,25 +71,13 @@ export interface ShownCard {
   repair: boolean;
   own: boolean;
 }
-export interface ShownFeature {
-  id: string;
-  title: string;
-  goal: number | null;
-  state: FeatureState;
-  /** How often it was built. An answer of the owner belongs to one of these times. */
-  round: number;
-  /** Its cards. */
-  done: number;
-  all: number;
-  /** What a chat found when it tried the feature. by: '' if no chat has. */
-  tried: { by: string; text: string };
-}
-
 export interface Picture {
   project: { id: string; name: string; root: string; branch: string };
   /** Only before there is a crew. */
   first: ShownFirst | null;
   setup: SetUp;
+  /** Those in the folder of the owner. */
+  packages: ShownPackages;
   requests: ShownRequest[];
   /** The names of the apps that are known. */
   apps: string[];
@@ -103,21 +96,22 @@ export interface Picture {
   feed: Happened[];
 }
 
-export function picture({ engine, now, project, stopped, folder, setup }: PictureParts): Picture {
+export function picture({ engine, now, project, stopped, folder, setup, tryout, packages }: PictureParts): Picture {
   const asks = engine.asks(now), // first, because something may follow from it
     { db } = engine,
     cards = shownCards(db, asks),
-    features = shownFeatures(db, cards),
+    features = shownFeatures(db, cards, tryout),
     away = new Set(pcsAway(db, now));
   return {
     project,
     first: null,
     setup,
+    packages,
     requests: shownRequests(db),
     apps: APPS,
     paused: !!db.number('paused'),
     alone: !!db.number('alone'),
-    needs: needs(db, { asks, stopped, folder }),
+    needs: needs(db, { asks, stopped, folder, packages }),
     limit: limit(db, asks, now),
     progress: {
       cards: { done: cards.filter(({ state }) => state === 'done').length, all: cards.length },
@@ -142,6 +136,7 @@ export const emptyPicture = (project: Picture['project']): Picture => ({
   project,
   first: null,
   setup: { state: 'ask', commands: { setup: '', check: '', start: '' }, protected: [], exempt: [], found: null, trouble: '' },
+  packages: { state: 'fine', output: '' },
   requests: [],
   apps: APPS,
   paused: false,
@@ -200,20 +195,4 @@ function placeOf({ state, worker, feature }: CardRow): ShownCard['place'] {
   if (state === 'review') return 'review';
   if (state === 'merging') return 'line';
   return state === 'done' ? `pile:${feature}` : 'deck';
-}
-
-function shownFeatures(db: Db, cards: ShownCard[]): ShownFeature[] {
-  return db.all<FeatureRow>('select * from features order by rowid').map((feature) => {
-    const mine = cards.filter((card) => card.feature === feature.id);
-    return {
-      id: feature.id,
-      title: feature.title,
-      goal: feature.of_goal,
-      state: feature.state,
-      round: feature.round,
-      done: mine.filter(({ state }) => state === 'done').length,
-      all: mine.length,
-      tried: { by: feature.tried_by, text: feature.tried_text },
-    };
-  });
 }

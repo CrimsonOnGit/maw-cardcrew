@@ -4,8 +4,11 @@ import type { World } from './world.ts';
 
 export const PROJECT = { id: 'p1', name: 'converter', root: 'C:/converter', branch: 'main' };
 
+const { setup, packages } = emptyPicture(PROJECT),
+  NOTHING = { setup, packages, tryout: { shown: () => null, place: () => PROJECT.root } };
+
 export const look = ({ e }: World, now: number, more: Partial<PictureParts> = {}): Picture =>
-  picture({ engine: e, now, project: PROJECT, stopped: null, folder: null, setup: emptyPicture(PROJECT).setup, ...more });
+  picture({ engine: e, now, project: PROJECT, stopped: null, folder: null, ...NOTHING, ...more });
 /** The kinds of what the owner is needed for, in their order. */
 export const kinds = (w: World, now: number, more?: Partial<PictureParts>): string =>
   look(w, now, more)

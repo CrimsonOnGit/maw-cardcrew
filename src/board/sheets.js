@@ -3,11 +3,12 @@ import { commands, shown } from './commands.js';
 import { h, show } from './dom.js';
 import { joining } from './joining.js';
 import { plan } from './plan.js';
+import { trying } from './trying.js';
 import { chatOf, colour, featureOf, named, stands, state } from './words.js';
 
 /**
  * @import { Shown } from './link.js'
- * @typedef {{ kind: 'card', id: string } | { kind: 'request' } | { kind: 'change', id: number } | { kind: 'commands' } | { kind: 'plan', plan: number }
+ * @typedef {{ kind: 'card', id: string } | { kind: 'feature', id: string } | { kind: 'request' } | { kind: 'change', id: number } | { kind: 'commands' } | { kind: 'plan', plan: number }
  *   | { kind: 'report', feature?: string }
  *   | { kind: 'chat', role: 'crew' | 'planner', app: string, plan: string, fresh?: boolean, here: string[] }} Sheet here: the chats that were there when it opened.
  * @typedef {{ picture: Shown, press: (name: string, body?: object) => Promise<{ ok: boolean, text?: string }>, close: () => void }} Sending
@@ -163,6 +164,7 @@ function card({ picture, press }, id) {
 /** @param {Sheet} what @param {Around} around */
 function drawn(what, around) {
   if (what.kind === 'card') return card(around, what.id);
+  if (what.kind === 'feature') return trying(around, what.id, closer());
   if (what.kind === 'request') return sheet('What do you want built?', requestForm(around));
   if (what.kind === 'change') return change(around, what.id);
   if (what.kind === 'commands') return project(around);
@@ -181,9 +183,9 @@ export function fetched(what) {
 /** @param {HTMLDialogElement} place @param {Sheet | null} what @param {Around} around */
 export function sheets(place, what, around) {
   if (!what) return place.open ? place.close() : undefined;
-  place.classList.toggle('wide', what.kind === 'plan');
+  place.classList.toggle('wide', what.kind === 'plan' || what.kind === 'feature');
   show(place, ...drawn(what, around));
   if (place.open) return;
   place.showModal();
-  place.querySelector('textarea')?.focus();
+  if (what.kind !== 'feature') place.querySelector('textarea')?.focus();
 }

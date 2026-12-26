@@ -161,6 +161,8 @@ export type Code =
   | 'LANDING'
   | 'NOT_OPEN'
   | 'NEEDED'
+  /** The folder of the owner has to be up to date first. */
+  | 'BEHIND'
   | 'CAME_BACK'
   | 'NO_PLAN'
   | 'PROBLEMS';

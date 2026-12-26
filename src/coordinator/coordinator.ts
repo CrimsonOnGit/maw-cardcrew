@@ -9,6 +9,7 @@ import { renamed } from '../shared/disk.ts';
 import type { Program } from '../shared/launch.ts';
 import { fold, foldedClash } from '../shared/paths.ts';
 import { Place } from '../shared/place.ts';
+import type { Programs } from '../shared/programs.ts';
 import { makeState, projectId, saveChatKey } from '../shared/state.ts';
 import { Vault } from '../shared/vault.ts';
 import { habits, inWords } from '../shared/writes.ts';
@@ -21,6 +22,7 @@ import { Codes, Keys } from './keys.ts';
 import { Line } from './line.ts';
 import { Live } from './live.ts';
 import { orders } from './orders.ts';
+import { Packages } from './packages-here.ts';
 import { checkPlan } from './plan-check.ts';
 import { ownerActions, type Actions } from './owner.ts';
 import { ownPages, type Pages } from './pages.ts';
@@ -34,6 +36,7 @@ import { Sight } from './sight.ts';
 import { Speaker } from './speaker.ts';
 import type { Parts } from './tester.ts';
 import { MINUTE } from './times.ts';
+import { Tryout } from './tryout.ts';
 import { Watch } from './watch.ts';
 
 export interface Settings {
@@ -54,6 +57,10 @@ export interface Settings {
   pauseMs?: number;
   /** Opens an address in the browser of the owner. */
   open?: (address: string) => Promise<void>;
+  /** What shows the owner the results. Without it nothing is opened. */
+  programs?: Programs;
+  /** Milliseconds. So long the address of a result may stay silent before the page says so. */
+  answerMs?: number;
   /** The key of a page that is open already. */
   owner?: string;
   log?: (error: unknown) => void;
@@ -75,6 +82,8 @@ export class Coordinator {
   readonly speaker: Speaker;
   readonly side: Side;
   readonly setup: Setup;
+  readonly packages: Packages;
+  readonly tryout: Tryout;
   /** What the buttons of the page do. */
   readonly actions: Actions;
   readonly #live: Live;
@@ -83,6 +92,7 @@ export class Coordinator {
   readonly #lining: Again;
   readonly #writing: Again;
   readonly #watching: Again;
+  readonly #fitting: Again;
   #server: Server | null = null;
   #clock: NodeJS.Timeout | undefined;
   #stopping: Promise<void> | null = null;
@@ -125,6 +135,15 @@ export class Coordinator {
     this.side = settings.side?.(vault, engine) ?? this.#place(settings);
     const log = settings.log ?? console.error;
     this.setup = new Setup(this.parts, () => this.#changed(), log);
+    const shown = (): void => this.#live.changed(),
+      { programs, answerMs } = settings;
+    this.packages = new Packages({ ...parts, line: this.line, changed: shown });
+    this.tryout = new Tryout({
+      ...{ ...parts, line: this.line, hand: this.hand, packages: this.packages, changed: shown },
+      ...(programs ? { programs } : {}),
+      ...(answerMs === undefined ? {} : { answerMs }),
+    });
+    this.#fitting = new Again(() => this.packages.look().catch(log));
     this.#live = new Live(() =>
       picture({
         engine,
@@ -133,6 +152,8 @@ export class Coordinator {
         stopped: this.line.stopped,
         folder: this.line.folder,
         setup: this.setup.shown,
+        tryout: this.tryout,
+        packages: this.packages.shown,
       }),
     );
     this.#lining = new Again(async () => {
@@ -146,6 +167,8 @@ export class Coordinator {
       hand: this.hand,
       codes: this.codes,
       setup: this.setup,
+      tryout: this.tryout,
+      packages: this.packages,
       root: path.resolve(root),
       now,
       save: async (card, round) => (this.side.saved ? watch.save(card, round) : { saved: null }),
@@ -220,6 +243,7 @@ export class Coordinator {
     this.#live.changed();
     this.#lining.ask();
     this.#writing.ask();
+    this.#fitting.ask();
   }
   /** Some things only need time. Comes when everything has been looked after. */
   minute(): Promise<void> {
@@ -237,8 +261,17 @@ export class Coordinator {
     this.desk.end();
     this.#live.end();
     // A command may be waiting for something that the runner does, so both end together.
-    await Promise.all([this.#server?.close(), this.runner.end()]);
-    await Promise.all([this.#lining.end(), this.#writing.end(), this.#watching.end(), this.hand.idle(), this.setup.end(), this.side.idle?.()]);
+    await Promise.all([this.#server?.close(), this.runner.end(), this.tryout.end()]);
+    await this.packages.end();
+    await Promise.all([
+      this.#lining.end(),
+      this.#writing.end(),
+      this.#watching.end(),
+      this.hand.idle(),
+      this.setup.end(),
+      this.#fitting.end(),
+      this.side.idle?.(),
+    ]);
     this.engine.close();
   }
 

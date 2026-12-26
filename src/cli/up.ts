@@ -10,6 +10,7 @@ import { choosePort, comesBack, lastStart, noteStart } from '../coordinator/port
 import { keepRuntime } from '../coordinator/runtime.ts';
 import type { SetUp } from '../coordinator/setup.ts';
 import type { Commands } from '../shared/plan-types.ts';
+import type { Programs } from '../shared/programs.ts';
 import { projectId } from '../shared/state.ts';
 
 export interface Start {
@@ -22,6 +23,8 @@ export interface Start {
   started: (running: Coordinator | Porch) => void;
   /** Opens the page in the browser. */
   open: (address: string) => Promise<void>;
+  /** What shows the owner the results. folder: for its own small files. */
+  programs?: (folder: string) => Programs;
   github?: () => Promise<boolean>;
 }
 type Options = ReturnType<typeof read>;
@@ -105,7 +108,8 @@ async function begin(start: Start, options: Options): Promise<{ site: Coordinato
   for (let tries = 1; ; tries++) {
     const port = await choosePort(state, project);
     try {
-      const site = await Coordinator.start({ root, branch, state, port, program, ...page, ...(owner ? { owner } : {}) });
+      const programs = start.programs?.(path.join(state, 'window'));
+      const site = await Coordinator.start({ root, branch, state, port, program, ...page, ...(programs ? { programs } : {}), ...(owner ? { owner } : {}) });
       started(site);
       await noteStart(state, { port, branch });
       if (last && last.port !== port) say(`\nAnother program uses port ${last.port}, so the crew uses ${port} now. The chats find it by themselves.`);

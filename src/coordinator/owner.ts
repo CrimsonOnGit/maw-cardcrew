@@ -6,11 +6,13 @@ import type { Codes } from './keys.ts';
 import type { Line } from './line.ts';
 import { joinLine, most, settingOf } from '../shared/apps.ts';
 import { planPage } from './plan-page.ts';
+import type { Packages } from './packages-here.ts';
 import type { Setup } from './setup.ts';
 import { UNKNOWN, type CardRow, type Code, type Result } from './rows.ts';
 import { laterOf } from './rules/goals.ts';
 import { waitingPlan } from './rules/plans.ts';
 import { LIMITS } from './times.ts';
+import type { Tryout } from './tryout.ts';
 import type { Work } from './watch.ts';
 
 type Fields = Record<string, unknown>;
@@ -24,6 +26,8 @@ export interface OwnerParts {
   hand: HandIns;
   codes: Codes;
   setup: Setup;
+  tryout: Tryout;
+  packages: Packages;
   /** The project folder, as the system writes it. */
   root: string;
   /** Seconds. */
@@ -42,6 +46,7 @@ const WORDS: Partial<Record<Refusal, string>> = {
   LANDING: 'This card is being tested for the project right now, so it is too late.',
   PROBLEMS: 'The plan no longer fits to what was built meanwhile. It went back to the planner.',
   BUSY: 'The project is being tested right now. Wait until that is over.',
+  BEHIND: 'Your folder is not up to date yet, so the packages cannot be installed. “Your folder” under “Needs you” says why.',
   UNREAD: 'The files of this card cannot be read right now. Another program may hold them open. Try again in a minute.',
 };
 const no = (code: Refusal, problems?: string[]): Done => ({ ok: false, code, text: WORDS[code] ?? CHANGED, ...(problems ? { problems } : {}) });
@@ -58,7 +63,7 @@ const lines = (answers: [string, unknown][]): string =>
     .join('\n');
 
 export function ownerActions(parts: OwnerParts): Actions {
-  const all: Actions = { ...requests(parts), ...plans(parts), ...cards(parts), ...crew(parts), ...project(parts) };
+  const all: Actions = { ...requests(parts), ...plans(parts), ...cards(parts), ...crew(parts), ...project(parts), ...tries(parts) };
   return Object.fromEntries(
     Object.entries(all).map(([name, action]) => [
       name,
@@ -186,12 +191,22 @@ function crew({ engine, codes, save, now, root }: OwnerParts): Actions {
   };
 }
 
-function project({ engine, line, setup, now }: OwnerParts): Actions {
+/** The page says only which feature it is. What is opened or run stands in the plan. */
+function tries({ tryout }: OwnerParts): Actions {
   return {
-    commands: ({ setup: packages, check, start, protected: safe, exempt }) =>
+    'try/open': async ({ feature }) => said(await tryout.open(text(feature))),
+    'try/run': async ({ feature, window }) => said(await tryout.run(text(feature), window === true)),
+    'try/stop': async ({ feature }) => said(await tryout.stop(text(feature))),
+    'try/folder': async ({ feature }) => said(await tryout.folder(text(feature))),
+  };
+}
+
+function project({ engine, line, setup, packages, now }: OwnerParts): Actions {
+  return {
+    commands: ({ setup: install, check, start, protected: safe, exempt }) =>
       said(
         setup.use(
-          { setup: text(packages), check: text(check), start: text(start) },
+          { setup: text(install), check: text(check), start: text(start) },
           { ...(safe ? { protected: files(safe) } : {}), ...(exempt ? { exempt: files(exempt) } : {}) },
         ),
       ),
@@ -208,6 +223,7 @@ function project({ engine, line, setup, now }: OwnerParts): Actions {
     'line/adopt': async () => said(await line.adopt()),
     'line/restore': async () => said(await line.restore()),
     folder: async () => ({ ok: true, folder: await line.updateFolder() }),
+    'folder/setup': async () => said(await packages.install()),
     'list-done': ({ item }) => said(engine.ownerDone(number(item), now())),
   };
 }

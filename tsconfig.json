@@ -14,5 +14,5 @@
     "noEmit": true
   },
   "include": ["src", "test"],
-  "exclude": ["test/page.test.ts", "test/first-steps.test.ts", "test/walk.test.ts", "test/browser.ts"]
+  "exclude": ["test/page.test.ts", "test/first-steps.test.ts", "test/walk.test.ts", "test/trying.test.ts", "test/browser.ts"]
 }

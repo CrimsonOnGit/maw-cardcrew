@@ -55,8 +55,9 @@ const KEPT = 256 * 1024;
 
 type Variables = Record<string, string>;
 
-export function startCommand(text: string, dir: string, env: Promise<Variables>): Command {
-  const tail = new Tail(),
+/** heard: is called whenever it prints something. */
+export function startCommand(text: string, dir: string, env: Promise<Variables>, heard?: () => void): Command {
+  const tail = new Tail(heard),
     stop = new AbortController();
   const ended = run(text, dir, env, tail, stop.signal).catch((error: Error): Ending => {
     tail.add(Buffer.from(`${error.message}\n`));
@@ -137,8 +138,13 @@ class Tail {
   #parts: Buffer[] = [];
   #size = 0;
   #cut = false;
+  readonly #heard: () => void;
+  constructor(heard: () => void = () => {}) {
+    this.#heard = heard;
+  }
 
   add(part: Buffer): void {
+    this.#heard();
     this.#parts.push(part);
     this.#size += part.length;
     if (this.#size > 2 * KEPT) this.#shorten();

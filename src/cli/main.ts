@@ -20,7 +20,7 @@ const commands: Record<string, Command> = {
       }
       const { up } = await import('./up.ts'),
         { stateRoot } = await import('../shared/state.ts'),
-        { openInBrowser } = await import('../shared/browser.ts');
+        { open, programs } = await import('../shared/programs.ts');
       let stop: (() => Promise<void>) | undefined;
       for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const)
         process.on(signal, () => {
@@ -32,7 +32,8 @@ const commands: Record<string, Command> = {
         home: stateRoot(),
         args: process.argv.slice(3),
         say: (text) => console.log(text),
-        open: openInBrowser,
+        open,
+        programs,
         started: (running) => (stop = () => running.stop()),
       });
     },

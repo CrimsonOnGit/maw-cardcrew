@@ -403,6 +403,26 @@ describe('many checks', { concurrency: 4, timeout: 40_000 }, () => {
       { atOnce: 2 },
     ),
   );
+  test(
+    'a job that must be alone waits until nothing runs, and nothing begins beside it',
+    withBench(
+      async (b) => {
+        b.run('one', ENDLESS);
+        await b.until('one', 'running');
+        b.run('alone', ENDLESS, { alone: true, front: true });
+        b.run('two', 'echo x', { front: true });
+        await sleep(200);
+        deepEqual([b.is('alone'), b.is('two')], ['waiting', 'waiting']);
+        await b.runner.stop('one');
+        await b.until('alone', 'running');
+        await sleep(200);
+        equal(b.is('two'), 'waiting');
+        await b.runner.stop('alone');
+        equal((await b.over('two')).state, 'passed');
+      },
+      { atOnce: 3 },
+    ),
+  );
   test('half of the processor cores are used, but at least one', () => {
     equal(new Runner().atOnce, Math.max(1, Math.floor(availableParallelism() / 2)));
     equal(new Runner({ atOnce: 0 }).atOnce, 1);

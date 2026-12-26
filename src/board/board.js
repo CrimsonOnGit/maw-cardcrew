@@ -34,8 +34,8 @@ function tile(picture, card, open) {
 
 // ---- the project ----
 
-/** @param {Shown} picture */
-function project(picture) {
+/** @param {Shown} picture @param {Open} open */
+function project(picture, open) {
   const { cards } = picture.progress,
     others = picture.cards.filter(({ feature }) => !featureOf(picture, feature));
   /** @param {ShownCard} card */
@@ -62,7 +62,7 @@ function project(picture) {
           'div',
           { class: 'feature', 'data-key': feature.id, 'data-f': colour(picture, feature.id), vars: { '--n': Math.max(1, mine.length) } },
           h('div', { class: 'marks', 'aria-hidden': 'true' }, mine.map(mark)),
-          h('strong', null, feature.title),
+          h('button', { type: 'button', class: 'name', onclick: () => open(feature.id) }, feature.title),
           featureStands(feature),
         );
       }),
@@ -212,8 +212,12 @@ const happened = (picture) =>
     ),
   );
 
-/** @param {Shown} picture @param {Open} open */
-export const live = (picture, open) => [project(picture), crew(picture, open), h('div', { class: 'under' }, next(picture, open), happened(picture))];
+/** feature: opens a feature. @param {Shown} picture @param {Open} open @param {Open} feature */
+export const live = (picture, open, feature) => [
+  project(picture, feature),
+  crew(picture, open),
+  h('div', { class: 'under' }, next(picture, open), happened(picture)),
+];
 
 /** Every card, by its feature. @param {Shown} picture @param {Open} open */
 export function all(picture, open) {

@@ -1,5 +1,5 @@
 // A picture in which everything happens at once. For the tests of the page.
-import { emptyPicture, type Need, type Picture, type Seat, type ShownCard } from '../src/coordinator/picture.ts';
+import { emptyPicture, type Need, type Picture, type Seat, type ShownCard, type ShownFeature } from '../src/coordinator/picture.ts';
 
 export const chat = (name: string, word: Seat['word'], more: Partial<Seat> = {}): Seat =>
   ({ id: name, name, app: 'Claude Code', role: 'crew', pc: '', word, job: '', ago: 12, ...more }) as Seat;
@@ -18,7 +18,22 @@ export const card = (id: string, title: string, feature: string, more: Partial<S
   own: false,
   ...more,
 });
-const LONG = 'A_very_long_name_without_any_space_that_somebody_has_given_to_a_card_or_to_a_file.js';
+export const feature = (id: string, title: string, more: Partial<ShownFeature> = {}): ShownFeature => ({
+  id,
+  title,
+  goal: 1,
+  state: 'try',
+  round: 1,
+  done: 1,
+  all: 1,
+  tried: { by: '', text: '' },
+  try: { say: `Look at ${title}.`, steps: ['Type 5 km.', 'It shows 5000 m.'], open: '', run: '', place: 'C:/converter' },
+  said: '',
+  notYet: [],
+  now: null,
+  ...more,
+});
+export const LONG = 'A_very_long_name_without_any_space_that_somebody_has_given_to_a_card_or_to_a_file.js';
 
 /** One of each kind. */
 export const NEEDS: Need[] = [
@@ -44,6 +59,7 @@ export const NEEDS: Need[] = [
   { id: 'slow:C1', kind: 'slow', card: 'C1', chat: 'maple' },
   { id: 'edits', kind: 'edits', files: [LONG] },
   { id: 'folder', kind: 'folder', by: 2, why: 'files', files: ['a.js'], text: '' },
+  { id: 'packages', kind: 'packages', state: 'missing', output: '' },
   { id: 'list:1', kind: 'list', item: 1, text: 'Get a key for the weather.' },
   { id: 'ideas', kind: 'ideas', count: 3 },
 ];
@@ -59,10 +75,10 @@ export const busyPicture = (more: Partial<Picture> = {}): Picture =>
     progress: { cards: { done: 2, all: 12 }, features: { done: 1, all: 3 } },
     lastHour: 2,
     features: [
-      { id: 'entry', title: 'Type numbers', goal: 1, state: 'works', round: 1, done: 2, all: 2, tried: { by: 'maple', text: 'It works.' } },
-      { id: 'units', title: 'Choose units', goal: 1, state: 'try', round: 1, done: 0, all: 5, tried: { by: 'maple', text: 'I chose km and got 5000 m.' } },
-      { id: 'look', title: 'Colours and a dark look', goal: 1, state: 'build', round: 0, done: 0, all: 4, tried: { by: '', text: '' } },
-    ] as Picture['features'],
+      feature('entry', 'Type numbers', { state: 'works', done: 2, all: 2, tried: { by: 'maple', text: 'It works.' } }),
+      feature('units', 'Choose units', { done: 0, all: 5, tried: { by: 'maple', text: 'I chose km and got 5000 m.' } }),
+      feature('look', 'Colours and a dark look', { state: 'building', round: 0, done: 0, all: 4 }),
+    ],
     chats: [
       chat('maple', 'working', { job: 'C1' }),
       chat('birch', 'checking', { job: 'C2' }),

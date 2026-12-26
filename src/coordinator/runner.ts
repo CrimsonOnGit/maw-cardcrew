@@ -10,6 +10,8 @@ export interface Job {
   limitMs: number;
   /** The merge line does not queue behind the others. */
   front?: boolean;
+  /** Nothing else runs beside it. */
+  alone?: boolean;
   /** Variables that name places to look in. This one comes first. */
   places?: Record<string, string>;
 }
@@ -126,8 +128,9 @@ export class Runner {
 
   #next(): void {
     while (this.#running.size < this.#atOnce) {
-      const check = this.#queue.shift();
-      if (!check) return;
+      const [check] = this.#queue;
+      if (!check || (check.job.alone && this.#running.size) || [...this.#running].some(({ job }) => job.alone)) return;
+      this.#queue.shift();
       this.#running.add(check);
       void this.#work(check).finally(() => {
         this.#running.delete(check);

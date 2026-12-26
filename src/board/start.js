@@ -185,6 +185,8 @@ function draw() {
   };
   /** @param {string} id */
   const card = (id) => open({ kind: 'card', id });
+  /** @param {string} id */
+  const feature = (id) => open({ kind: 'feature', id });
   document.body.classList.toggle('offline', state !== 'live');
   show(
     page,
@@ -194,7 +196,11 @@ function draw() {
       'div',
       { class: 'sheet' },
       h('aside', { class: 'side' }, needs(around, unfolded, unfold), away(around)),
-      h('main', { class: 'main', 'data-key': at.tab }, ...(at.tab === 'live' ? [steps(around), requests(around), live(picture, card)] : [all(picture, card)])),
+      h(
+        'main',
+        { class: 'main', 'data-key': at.tab },
+        ...(at.tab === 'live' ? [steps(around), requests(around), live(picture, card, feature)] : [all(picture, card)]),
+      ),
     ),
   );
   sheets(sheet, at.sheet, { picture, press, copy, open, data: at.data, close: () => open(null) });

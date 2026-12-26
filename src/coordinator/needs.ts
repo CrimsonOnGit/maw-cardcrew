@@ -5,6 +5,7 @@ import type { Db } from './db.ts';
 import type { Asks } from './engine.ts';
 import type { Stopped } from './line.ts';
 import type { ChatRow, FeatureRow, PlanRow } from './rows.ts';
+import type { ShownPackages } from './packages-here.ts';
 import { newCommands, type NewCommand } from './plan-page.ts';
 import { cardOf } from './rules/cards.ts';
 import { failsAgain, featureOf } from './rules/features.ts';
@@ -41,6 +42,8 @@ type Entry =
   | { kind: 'slow'; card: string; chat: string }
   | { kind: 'edits'; files: string[] }
   | { kind: 'folder'; by: number; why: string; files: string[]; text: string }
+  /** New packages came with a card, and they are not installed in the folder of the owner. */
+  | { kind: 'packages'; state: ShownPackages['state']; output: string }
   | { kind: 'list'; item: number; text: string }
   | { kind: 'ideas'; count: number };
 /** id: stays the same as long as it is the same thing. */
@@ -50,9 +53,10 @@ export interface Around {
   asks: Asks;
   stopped: Stopped | null;
   folder: Folder | null;
+  packages: ShownPackages;
 }
 
-export function needs(db: Db, { asks, stopped, folder }: Around): Need[] {
+export function needs(db: Db, { asks, stopped, folder, packages }: Around): Need[] {
   return [
     ...plans(db, asks),
     ...asks.clicks.map((card): Need => ({ id: `click:${card}`, kind: 'click', card })),
@@ -66,7 +70,9 @@ export function needs(db: Db, { asks, stopped, folder }: Around): Need[] {
     ...(asks.edits.length ? [{ id: 'edits', kind: 'edits', files: asks.edits } as const] : []),
     ...(folder?.state === 'behind'
       ? [{ id: 'folder', kind: 'folder', by: folder.by, why: folder.why ?? '', files: folder.files ?? [], text: folder.text ?? '' } as const]
-      : []),
+      : packages.state !== 'fine' // before the folder is up to date they cannot be installed
+        ? [{ id: 'packages', kind: 'packages', ...packages } as const]
+        : []),
     ...asks.list.map(({ id, text }): Need => ({ id: `list:${id}`, kind: 'list', item: id, text })),
     ...(asks.ideas ? [{ id: 'ideas', kind: 'ideas', count: asks.ideas } as const] : []),
   ];
