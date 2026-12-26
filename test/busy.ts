@@ -1,0 +1,110 @@
+// A picture in which everything happens at once. For the tests of the page.
+import type { Need, Picture, Seat, ShownCard } from '../src/coordinator/picture.ts';
+
+export const chat = (name: string, word: Seat['word'], more: Partial<Seat> = {}): Seat =>
+  ({ id: name, name, app: 'Claude Code', role: 'crew', pc: '', word, job: '', ago: 12, ...more }) as Seat;
+export const card = (id: string, title: string, feature: string, more: Partial<ShownCard> = {}): ShownCard => ({
+  id,
+  title,
+  feature,
+  state: 'ready',
+  place: 'deck',
+  waits: [],
+  worker: '',
+  reviewer: '',
+  checking: false,
+  try: 1,
+  repair: false,
+  own: false,
+  ...more,
+});
+const LONG = 'A_very_long_name_without_any_space_that_somebody_has_given_to_a_card_or_to_a_file.js';
+
+/** One of each kind. */
+export const NEEDS: Need[] = [
+  { id: 'plan:1', kind: 'plan', plan: 1, about: '', changes: ['Type numbers'] },
+  { id: 'commands:1', kind: 'commands', plan: 1 },
+  { id: 'click:C1', kind: 'click', card: 'C1' },
+  { id: 'broken', kind: 'broken', output: `Error: ${LONG}\n  at one\n  at two`, note: null },
+  { id: 'line', kind: 'line', why: 'moved', text: '' },
+  { id: 'prototype:1', kind: 'prototype', goal: 1, features: ['entry'] },
+  { id: 'try:units', kind: 'try', feature: 'units' },
+  { id: 'again:C2', kind: 'again', card: 'C2', feature: '' },
+  { id: 'again:entry', kind: 'again', card: '', feature: 'entry' },
+  { id: 'review:C3', kind: 'review', card: 'C3' },
+  { id: 'stopped:C2', kind: 'stopped', card: 'C2' },
+  { id: 'back:1', kind: 'given back', about: '', reasons: ['Too vague.'] },
+  { id: 'pc:b', kind: 'pc', pc: 'b', name: 'Laptop' },
+  { id: 'wake', kind: 'wake', chats: [{ id: 'fern', name: 'fern', app: 'Claude Code', pc: '' }] },
+  { id: 'lazy', kind: 'lazy', chats: [{ id: 'hazel', name: 'hazel', app: 'Freebuff', pc: 'b' }] },
+  { id: 'planner', kind: 'planner' },
+  { id: 'chat', kind: 'chat' },
+  { id: 'stronger', kind: 'stronger', cards: ['C2'] },
+  { id: 'stage:1', kind: 'stage', goal: 1, later: ['Weights', 'Colours'] },
+  { id: 'slow:C1', kind: 'slow', card: 'C1', chat: 'maple' },
+  { id: 'edits', kind: 'edits', files: [LONG] },
+  { id: 'folder', kind: 'folder', by: 2, why: 'files', files: ['a.js'], text: '' },
+  { id: 'list:1', kind: 'list', item: 1, text: 'Get a key for the weather.' },
+  { id: 'ideas', kind: 'ideas', count: 3 },
+];
+
+export const quietPicture = (more: Partial<Picture> = {}): Picture => ({
+  project: { id: 'p1', name: 'converter', root: 'C:/converter', branch: 'main' },
+  paused: false,
+  alone: false,
+  needs: [],
+  limit: { text: 'No chat has joined yet.' } as Picture['limit'],
+  progress: { cards: { done: 0, all: 0 }, features: { done: 0, all: 0 } },
+  features: [],
+  lastHour: 0,
+  chats: [],
+  pcs: [],
+  cards: [],
+  line: [],
+  feed: [],
+  ...more,
+});
+export const busyPicture = (more: Partial<Picture> = {}): Picture =>
+  quietPicture({
+    needs: NEEDS,
+    limit: { text: '5 of 6 chats are busy. One more would help.' } as Picture['limit'],
+    progress: { cards: { done: 2, all: 12 }, features: { done: 1, all: 3 } },
+    lastHour: 2,
+    features: [
+      { id: 'entry', title: 'Type numbers', goal: 1, state: 'works', round: 1, done: 2, all: 2, tried: { by: 'maple', text: 'It works.' } },
+      { id: 'units', title: 'Choose units', goal: 1, state: 'try', round: 1, done: 0, all: 5, tried: { by: 'maple', text: 'I chose km and got 5000 m.' } },
+      { id: 'look', title: 'Colours and a dark look', goal: 1, state: 'build', round: 0, done: 0, all: 4, tried: { by: '', text: '' } },
+    ] as Picture['features'],
+    chats: [
+      chat('maple', 'working', { job: 'C1' }),
+      chat('birch', 'checking', { job: 'C2' }),
+      chat('cedar', 'reviewing', { job: 'C3' }),
+      chat('aspen', 'planning', { role: 'planner' }),
+      chat('fern', 'quiet', { ago: 700 }),
+      chat('poppy', 'waiting', { pc: 'b' }),
+      chat('hazel', 'parked', { pc: 'b' }),
+      chat('garnet', 'trying', { pc: 'b', job: 'units' }),
+      chat('rowan', 'left', { pc: 'b' }),
+    ],
+    pcs: [{ id: 'b', name: 'Laptop', away: true, ago: 400 }],
+    cards: [
+      card('C10', 'Number field', 'entry', { state: 'done', place: 'pile:entry', worker: 'maple' }),
+      card('C11', 'Comma and dot', 'entry', { state: 'done', place: 'pile:entry', worker: 'birch' }),
+      card('C1', 'List of units', 'units', { state: 'working', place: 'seat:maple', worker: 'maple' }),
+      card('C2', 'Convert lengths', 'units', { state: 'working', place: 'seat:birch', worker: 'birch', checking: true, try: 2 }),
+      card('C3', 'Swap both units', 'units', { state: 'review', place: 'review', worker: 'maple', reviewer: 'cedar' }),
+      card('C4', LONG, 'look', { state: 'merging', place: 'line', worker: 'birch' }),
+      card('C5', 'New package for colours', 'look', { state: 'review', place: 'needs', worker: 'fern' }),
+      card('C6', 'Dark look', 'look', { waits: ['C4', 'C5'] }),
+      card('C7', 'Remember the choice', 'look'),
+      card('C8', 'Weights', 'units', { state: 'stopped' }),
+      card('C9', 'Volumes', 'units'),
+      card('C12', 'Repair a typing mistake', ''),
+    ],
+    line: [{ card: 'C4', testing: true }],
+    feed: [
+      { seq: 3, at: 100, type: 'card.done', card: 'C11', text: 'birch finished C11.' },
+      { seq: 2, at: 50, type: 'plan.sent', card: '', text: 'aspen sent a plan.' },
+    ] as Picture['feed'],
+    ...more,
+  });

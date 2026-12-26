@@ -6,7 +6,7 @@ import { GITHUB, githubLogin, gitVersion, lookAtFolder, programsMissing, warning
 import { Coordinator } from '../coordinator/coordinator.ts';
 import { firstVersion, saveFirst, type First } from '../coordinator/first-version.ts';
 import { guessCommands } from '../coordinator/guess.ts';
-import { choosePort, lastStart, noteStart, runsAlready } from '../coordinator/port.ts';
+import { choosePort, comesBack, lastStart, noteStart } from '../coordinator/port.ts';
 import { keepRuntime } from '../coordinator/runtime.ts';
 import { noteProject, tryProject, type Found } from '../coordinator/try-project.ts';
 import type { Commands } from '../shared/plan-types.ts';
@@ -22,6 +22,8 @@ export interface Start {
   ask: (question: string) => Promise<string | null>;
   /** It runs from here on, and whoever ends the program has to stop it. */
   started: (site: Coordinator) => void;
+  /** Opens the page in the browser. */
+  open: (address: string) => Promise<void>;
   github?: () => Promise<boolean>;
 }
 type Options = ReturnType<typeof read>;
@@ -32,7 +34,10 @@ class Stop extends Error {}
 function read(args: string[]) {
   const text = { type: 'string' } as const,
     flag = { type: 'boolean' } as const;
-  return parseArgs({ args, options: { yes: flag, setup: text, check: text, start: text, 'no-check': flag, copy: { ...text, multiple: true } } }).values;
+  return parseArgs({
+    args,
+    options: { yes: flag, setup: text, check: text, start: text, 'no-check': flag, 'no-page': flag, copy: { ...text, multiple: true } },
+  }).values;
 }
 
 /** The answer is the exit code. */
@@ -46,7 +51,10 @@ export async function up(start: Start): Promise<number> {
       throw new Stop((error as Error).message);
     }
     site = await begin(start, options);
-    if (site) await prepare(start, options, site);
+    if (site) {
+      await prepare(start, options, site);
+      await site.showPage().catch(() => start.say('The page could not be opened in your browser.'));
+    }
     return 0;
   } catch (error) {
     await site?.stop();
@@ -59,15 +67,15 @@ export async function up(start: Start): Promise<number> {
 
 /** Everything up to the running crew. null: it runs already. */
 async function begin(start: Start, options: Options): Promise<Coordinator | null> {
-  const { root, home, say, started, github = githubLogin } = start,
+  const { root, home, say, started, open, github = githubLogin } = start,
     missing = programsMissing(process.versions.node, await gitVersion());
   if (missing.length) throw new Stop(missing.join('\n'));
   let folder = await lookAtFolder(root);
   if (folder.kind === 'no') throw new Stop(folder.why!);
   const project = await projectId(root),
     state = path.join(home, project);
-  if (await runsAlready(state, project)) {
-    say('MAW Cardcrew already runs for this project, in another window.');
+  if (await comesBack(state, project)) {
+    say('MAW Cardcrew already runs for this project, in another window. Its page is open in your browser.');
     return null;
   }
 
@@ -85,7 +93,7 @@ async function begin(start: Start, options: Options): Promise<Coordinator | null
   for (let tries = 1; ; tries++) {
     const port = await choosePort(state, project);
     try {
-      const site = await Coordinator.start({ root, branch, state, port, program });
+      const site = await Coordinator.start({ root, branch, state, port, program, ...(options['no-page'] ? {} : { open }) });
       started(site);
       await noteStart(state, { port, branch });
       if (last && last.port !== port) say(`\nAnother program uses port ${last.port}, so the crew uses ${port} now. The chats find it by themselves.`);

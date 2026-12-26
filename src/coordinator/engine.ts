@@ -330,8 +330,8 @@ export class Engine {
   ownerJudge(card: string, verdict: 'approve' | 'changes', text: string, now: number): Result {
     return this.#do(now, (db) => ownerJudge(db, card, verdict === 'approve', text, now));
   }
-  takeBack(card: string, saved: string | null, now: number): Result {
-    return this.#do(now, (db) => lost.takeBack(db, card, saved, now));
+  takeBack(card: string, saved: string | null, now: number, behind?: Behind): Result {
+    return this.#do(now, (db) => lost.takeBack(db, card, saved, now, behind));
   }
   drop(card: string, now: number): Result {
     return this.#do(now, (db) => this.#then(db, now, plans.dropCard(db, card, now)));

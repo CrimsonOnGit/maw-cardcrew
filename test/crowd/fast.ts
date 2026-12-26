@@ -89,6 +89,8 @@ await Server.open(
     },
     owner: {},
     live,
+    pages: new Map(),
+    show: async () => {},
     log: (error) => {
       console.error(error);
       process.exit(1);

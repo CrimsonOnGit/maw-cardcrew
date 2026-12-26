@@ -1,5 +1,6 @@
 // The door: who is let in, and what a chat, the owner and a stranger get to see.
 import { deepEqual, equal, match, notEqual, ok, rejects } from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ import { test } from 'node:test';
 import { Keys } from '../src/coordinator/keys.ts';
 import { Live } from '../src/coordinator/live.ts';
 import { Server, type ServerParts } from '../src/coordinator/server.ts';
-import { proofFrom, whoIsThere } from '../src/shared/who.ts';
+import { askToShow, proofFrom, whoIsThere } from '../src/shared/who.ts';
 import { ask, type Said, type Way } from './ask.ts';
 import { DeskWorld, soon } from './desk.ts';
 
@@ -39,6 +40,11 @@ class House {
         join: async (code) => e.join(code, '', '', this.d.now),
         owner: { note: (body) => (this.did.push(body), { ok: true }), nothing: () => undefined, broken: () => Promise.reject(new Error('disk full')) },
         live: this.live,
+        pages: new Map([
+          ['', { type: 'text/html; charset=utf-8', text: '<title>the page</title>' }],
+          ['start.js', { type: 'text/javascript; charset=utf-8', text: 'go()' }],
+        ]),
+        show: async () => void this.did.push('show'),
         log: (error) => this.errors.push(error),
         ...more,
       },
@@ -248,6 +254,48 @@ test(
     equal((await house.ask('/o/toString', { key: owner, body: {} })).status, 404);
     equal((await house.ask('/o/broken', { key: owner, body: {} })).status, 500);
     equal((await house.say('next', owner)).status, 401, 'and the owner is no chat');
+  }),
+);
+
+test(
+  'the page and its files come without a key, and allow nothing from anywhere else',
+  withHouse(async (house) => {
+    const { status, body, headers } = await house.ask('/');
+    deepEqual([status, body, headers['content-type']], [200, '<title>the page</title>', 'text/html; charset=utf-8']);
+    equal(
+      headers['content-security-policy'],
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    );
+    deepEqual([headers['referrer-policy'], headers['x-content-type-options']], ['no-referrer', 'nosniff']);
+    equal((await house.ask('/start.js')).body, 'go()');
+    for (const url of ['/other.js', '/start.js/', '/../package.json', '/%2e%2e/package.json', '/constructor']) equal((await house.ask(url)).status, 404, url);
+    equal((await house.ask('/', { body: {} })).status, 404);
+  }),
+);
+
+test(
+  'a ticket signs the page in, once',
+  withHouse(async (house) => {
+    const ticket = house.keys.ticket(),
+      signIn = (given: unknown): Promise<Said> => house.ask('/sign-in', { body: { ticket: given } });
+    for (const wrong of ['', undefined, 7, `${ticket}x`, house.keys.owner]) equal((await signIn(wrong)).status, 401);
+    deepEqual((await signIn(ticket)).body, { key: house.keys.owner });
+    equal((await signIn(ticket)).status, 401);
+    equal((await house.ask('/sign-in', { body: { ticket: house.keys.ticket() }, headers: { origin: 'https://evil.example' } })).status, 403);
+  }),
+);
+
+test(
+  'only somebody who can read the state folder can have the page opened, and only in the browser of the owner',
+  withHouse(async (house) => {
+    const { port } = house.server;
+    equal(await askToShow(port, PROJECT, randomBytes(32)), false);
+    deepEqual(house.did, []);
+    equal(await askToShow(port, PROJECT, house.keys.proof), true);
+    deepEqual(house.did, ['show']);
+    const n = '0123456789abcdef',
+      { proof } = (await house.ask(`/v1/who?n=${n}`)).body;
+    equal((await house.ask('/v1/show', { body: { project: PROJECT, n, proof } })).status, 401, 'an answer to somebody else is no such proof');
   }),
 );
 

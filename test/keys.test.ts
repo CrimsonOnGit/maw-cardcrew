@@ -24,6 +24,21 @@ const joined = (w: World, code: string, now = 0): { id: string; key: string } =>
   return chat;
 };
 
+test(
+  'a ticket for the page is good once, and for ten minutes',
+  withFolder(async (dir) => {
+    const keys = await Keys.open(dir, new World([]).e.db),
+      [one, two] = [keys.ticket(100), keys.ticket(100)];
+    notEqual(one, two);
+    match(one, /^[\w-]{40,}$/);
+    notEqual(one, keys.owner);
+    equal(keys.trade('x', 100), false);
+    equal(keys.trade(one, 100 + 600), true);
+    equal(keys.trade(one, 101), false);
+    equal(keys.trade(two, 101 + 600), false);
+  }),
+);
+
 // ---- the folder ----
 
 test('the state of a project lies outside of it, where each system keeps such things', () => {

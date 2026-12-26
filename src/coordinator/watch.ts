@@ -14,7 +14,7 @@ interface Parts {
   log: (error: unknown) => void;
 }
 /** saved: null if nothing was changed, UNKNOWN if the files cannot be read. */
-interface Work {
+export interface Work {
   saved: string | null;
   behind?: Behind;
 }
@@ -38,7 +38,7 @@ export class Watch {
     const here = (chat: string): boolean => engine.db.has("select 1 from chats where id = ? and pc = ''", chat);
     for (const { chat, kind, card, about, try: round } of engine.overdue(now()).filter((job) => here(job.chat)))
       await this.#alone(async () => {
-        const work = kind === 'work' ? await this.#save(card, round) : { saved: null };
+        const work = kind === 'work' ? await this.save(card, round) : { saved: null };
         if (!work) return;
         this.#signs(chat); // it may have written something at the last moment
         engine.reclaim(chat, card || about, round, work.saved, now(), work.behind);
@@ -46,7 +46,7 @@ export class Watch {
     for (const { card, try: round, chat } of engine.inTheWay())
       if (!chat || here(chat))
         await this.#alone(async () => {
-          const work = chat ? await this.#save(card, round) : { saved: null };
+          const work = chat ? await this.save(card, round) : { saved: null };
           if (work) engine.clearWay(card, round, work.saved === UNKNOWN ? null : work.saved, now(), work.behind);
         });
     await this.#clearUp();
@@ -62,7 +62,7 @@ export class Watch {
   }
 
   /** null: the files cannot be read right now, so the card waits. After a while it goes on without them. */
-  async #save(card: string, round: number): Promise<Work | null> {
+  async save(card: string, round: number): Promise<Work | null> {
     const { vault, side, now, log } = this.#parts,
       key = `${card}/${round}`;
     try {

@@ -7,6 +7,7 @@ import type { ChatRow } from './rows.ts';
 import { hash } from './rules/chats.ts';
 import { HOUR, TIMES } from './times.ts';
 
+const seconds = (): number => Math.floor(Date.now() / 1000);
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest();
 
 export class Keys {
@@ -14,6 +15,7 @@ export class Keys {
   /** For the proof that it is MAW Cardcrew that answers. */
   readonly proof: Buffer;
   readonly #db: Db;
+  readonly #tickets = new Map<string, number>();
 
   private constructor(db: Db, proof: Buffer) {
     this.#db = db;
@@ -24,6 +26,18 @@ export class Keys {
     let key = await proofKey(state);
     if (!key) await saveProofKey(state, (key = randomBytes(32)));
     return new Keys(db, key);
+  }
+
+  /** For the address of the page. The browser writes that into its history, so it never holds the key itself. Good once. */
+  ticket(now = seconds()): string {
+    const ticket = randomBytes(32).toString('base64url');
+    this.#tickets.set(hash(ticket), now + TIMES.ticket);
+    return ticket;
+  }
+  trade(ticket: string, now = seconds()): boolean {
+    const until = this.#tickets.get(hash(ticket));
+    this.#tickets.delete(hash(ticket));
+    return until !== undefined && now <= until;
   }
 
   isOwner(key: string): boolean {

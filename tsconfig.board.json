@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2025", "dom", "dom.iterable", "dom.asynciterable"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["src/board", "test/page.test.ts"],
+  "exclude": []
+}

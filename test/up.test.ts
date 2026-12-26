@@ -22,6 +22,8 @@ class Desk {
   readonly home: string;
   said = '';
   questions: string[] = [];
+  /** The addresses that were opened in the browser. */
+  opened: string[] = [];
   site: Coordinator | null = null;
   constructor(base: string) {
     this.base = base;
@@ -37,6 +39,7 @@ class Desk {
       home: this.home,
       args,
       github: async () => false,
+      open: async (address) => void this.opened.push(address),
       say: (text) => void (this.said += `${text}\n`),
       ask: async (question) => (this.questions.push(question), answers.shift() ?? null),
       started: (site) => (this.site = site),
@@ -81,6 +84,11 @@ describe('the start command', { concurrency: 4 }, () => {
       match(desk.said, /check passes/i);
       match(desk.said, /Keep this window open\. Run the same command again to come back\./);
       equal(desk.command('check'), 'npm test');
+      equal(desk.opened.length, 1);
+      match(desk.opened[0]!, new RegExp(`^http://127\\.0\\.0\\.1:${desk.site!.port}/#[\\w-]+$`));
+      ok(!desk.opened[0]!.includes(desk.site!.keys.owner), 'the browser writes addresses into its history');
+      const page = await fetch(desk.opened[0]!);
+      match(await page.text(), /<title>/);
       equal(await git(desk.root, 'status', '--porcelain', '--untracked-files=all'), '');
       const { stdout } = await execute('sh', ['-c', './.cardcrew/crew help'], { cwd: desk.root });
       match(stdout, /The commands of the crew/);
@@ -91,6 +99,8 @@ describe('the start command', { concurrency: 4 }, () => {
       equal(await desk.up(), 0);
       match(desk.said, /already runs/);
       equal(desk.site, site);
+      equal(desk.opened.length, 2, 'its page comes back');
+      ok(desk.opened[1] !== desk.opened[0]);
       deepEqual(desk.questions, []);
 
       // After a stop it goes on at the same port, without a question.
@@ -228,7 +238,7 @@ test(
       HOME: windows ? process.env.HOME : desk.home,
     };
     const main = path.join(import.meta.dirname, '..', 'src', 'cli', 'main.ts');
-    const child = spawn(process.execPath, [main, 'up', '--yes'], { cwd: desk.root, env, stdio: ['ignore', 'pipe', 'inherit'] }),
+    const child = spawn(process.execPath, [main, 'up', '--yes', '--no-page'], { cwd: desk.root, env, stdio: ['ignore', 'pipe', 'inherit'] }),
       over = new Promise((done) => child.once('close', done));
     try {
       let said = '';

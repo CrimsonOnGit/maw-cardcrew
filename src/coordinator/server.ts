@@ -2,10 +2,11 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { proofFrom } from '../shared/who.ts';
+import { isProof, proofFrom, proofToShow } from '../shared/who.ts';
 import type { Desk, Side } from './desk.ts';
 import type { Keys } from './keys.ts';
 import type { Live } from './live.ts';
+import { SAFE, type Page, type Pages } from './pages.ts';
 
 type Fields = Record<string, unknown>;
 
@@ -22,6 +23,9 @@ export interface ServerParts {
   /** What the buttons of the page do. */
   owner: Record<string, (body: Fields) => unknown>;
   live: Live;
+  pages: Pages;
+  /** Opens the page in the browser. */
+  show: () => Promise<void>;
   log: (error: unknown) => void;
 }
 
@@ -82,8 +86,10 @@ export class Server {
     response.setHeader('x-content-type-options', 'nosniff');
     response.on('error', () => {});
     try {
-      const answer = await this.#route(request, response);
-      if (answer !== undefined) send(response, 200, answer);
+      const page = this.#page(request),
+        answer = page ? undefined : await this.#route(request, response);
+      if (page) response.writeHead(200, { ...SAFE, 'content-type': page.type }).end(page.text);
+      else if (answer !== undefined) send(response, 200, answer);
     } catch (error) {
       if (error instanceof No) return send(response, error.status, { error: error.message });
       this.#parts.log(error);
@@ -91,17 +97,24 @@ export class Server {
     }
   }
 
+  /** A web page can send its visitors' browsers here, under a name of its own that leads to this PC. */
+  #mayCome({ headers: { host, origin } }: IncomingMessage): void {
+    const here = `127.0.0.1:${this.port}`;
+    if (host !== here || (origin !== undefined && origin !== `http://${here}`)) throw new No(403, 'address');
+  }
+  #page(request: IncomingMessage): Page | undefined {
+    this.#mayCome(request);
+    return request.method === 'GET' ? this.#parts.pages.get(request.url!.split('?', 1)[0]!.slice(1)) : undefined;
+  }
+
   /** undefined: the answer is on its way already, or nobody waits for it. */
   async #route(request: IncomingMessage, response: ServerResponse): Promise<object | string | undefined> {
-    // A web page can send its visitors' browsers here, under a name of its own that leads to this PC.
-    const here = `127.0.0.1:${this.port}`,
-      { host, origin } = request.headers;
-    if (host !== here || (origin !== undefined && origin !== `http://${here}`)) throw new No(403, 'address');
-
     const [path = '', query] = request.url!.split('?', 2),
-      [, door, name = '', more] = path.split('/'),
+      [, door, first = '', ...rest] = path.split('/'),
+      name = door === 'o' ? [first, ...rest].join('/') : first,
       what = `${request.method} ${door}`;
-    if (more !== undefined) throw new No(404, 'nothing here');
+    if (what === 'POST sign-in' && !first) return this.#signIn(request);
+    if (rest.length && door !== 'o') throw new No(404, 'nothing here');
     if (what === 'GET v1' && name === 'who') return this.#who(new URLSearchParams(query).get('n') ?? '');
     if (what === 'POST v1') return this.#chat(name, request, response);
     if (door === 'o') {
@@ -111,6 +124,19 @@ export class Server {
       if (what === 'POST o') return this.#owner(name, request);
     }
     throw new No(404, 'nothing here');
+  }
+
+  async #signIn(request: IncomingMessage): Promise<object> {
+    const { keys } = this.#parts,
+      { ticket } = await read(request, CHAT_LIMIT);
+    if (!keys.trade(text(ticket))) throw new No(401, 'ticket');
+    return { key: keys.owner };
+  }
+  async #show({ n, proof }: Fields): Promise<object> {
+    const { project, keys, show } = this.#parts;
+    if (!isProof(text(proof), proofToShow(keys.proof, project, this.port, text(n)))) throw new No(401, 'proof');
+    await show();
+    return { ok: true };
   }
 
   #who(n: string): object {
@@ -123,6 +149,7 @@ export class Server {
     const { project, keys, desk, side, join, help } = this.#parts,
       body = await read(request, CHAT_LIMIT);
     if (body.project !== project) throw new No(503, 'project');
+    if (command === 'show') return this.#show(body);
     if (command === 'join') return join(text(body.code), text(body.mark));
     const chat = keys.chat(keyIn(request));
     if (!chat) throw new No(401, 'key');

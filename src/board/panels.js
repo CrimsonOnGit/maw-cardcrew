@@ -1,0 +1,218 @@
+// "Needs you": what each point says, and its buttons.
+import { h, sign } from './dom.js';
+import { cardOf, chatOf, count, featureOf, named } from './words.js';
+
+/**
+ * @import { Shown } from './link.js'
+ * @import { Need } from '../coordinator/picture.ts'
+ * @import { Part } from './dom.js'
+ * @typedef {{ picture: Shown, press: (name: string, body?: object) => void, copy: (text: string) => void }} Around
+ * @typedef {{ icon: string, title: string, body: Part[], acts?: Element[] }} Panel
+ */
+
+/** @param {string} words @param {() => void} does @param {boolean} [main] */
+const button = (words, does, main = false) => h('button', { type: 'button', class: main ? 'btn main-act' : 'btn', onclick: does }, words);
+/** @param {Part[]} words */
+const p = (...words) => h('p', null, ...words);
+/** @param {string[]} items */
+const list = (items) =>
+  h(
+    'ul',
+    { class: 'plain' },
+    items.map((item) => h('li', null, item)),
+  );
+/** The end of what a program has printed. @param {string} text */
+const output = (text) => h('pre', { tabindex: 0 }, text.trim() || '(it printed nothing)');
+/** @param {string} pc @param {Shown} picture */
+const where = (pc, picture) => (pc ? `on ${picture.pcs.find(({ id }) => id === pc)?.name || pc}` : 'on this PC');
+
+/** @type {{ [K in Need['kind']]: (need: Extract<Need, { kind: K }>, around: Around) => Panel }} */
+const PANELS = {
+  plan: ({ changes }) => ({
+    icon: 'planning',
+    title: 'A plan waits for your answer',
+    body: [p('Your planner has written a plan.'), changes.length > 0 && p('It changes what is finished already: ', h('b', null, changes.join(', ')), '.')],
+  }),
+  commands: () => ({ icon: 'box', title: 'The plan wants new commands', body: [p('They run on your PC, so nothing of it runs before your yes.')] }),
+  click: ({ card }, { picture }) => ({
+    icon: 'box',
+    title: 'A card waits for your yes',
+    body: [p(named(picture, card), ' brings new packages or changes a protected file. Nothing of it runs before your yes.')],
+  }),
+  broken: ({ output: text, note }, { press }) => ({
+    icon: 'needs',
+    title: 'The project’s own check fails',
+    body: [
+      p(note ? 'Your planner says that only you can repair this. See “On your list”.' : 'Your planner gets the repair. Nothing else goes on until then.'),
+      output(text),
+    ],
+    acts: [button('Test again', () => press('test-main'), true), ...(note ? [button('Done', () => press('note-done'))] : [])],
+  }),
+  line: ({ why, text }, { press }) => ({
+    icon: 'needs',
+    title: 'Finished cards cannot join the project',
+    body:
+      why === 'git'
+        ? [p('Git did not work, twice in a row:'), output(text)]
+        : [p('Somebody else has put commits into the project’s store that MAW Cardcrew does not know.')],
+    acts:
+      why === 'git'
+        ? [button('Try again', () => press('line/go'), true)]
+        : [button('Take them over', () => press('line/adopt'), true), button('Put main back', () => press('line/restore'))],
+  }),
+  prototype: ({ features }, { picture }) => ({
+    icon: 'try',
+    title: 'The prototype is ready',
+    body: [p('Try it before the next stage is planned:'), list(features.map((id) => featureOf(picture, id)?.title ?? id))],
+  }),
+  try: ({ feature: id }, around) => {
+    const feature = featureOf(around.picture, id),
+      who = chatOf(around.picture, feature?.tried.by ?? '')?.name;
+    return {
+      icon: 'try',
+      title: `${feature?.title ?? id} is ready to try`,
+      body: who ? [p(`${who} has tried it:`), h('blockquote', null, feature?.tried.text)] : [p('No chat has tried this, so you are the first.')],
+    };
+  },
+  again: ({ card, feature }, { picture }) => ({
+    icon: 'needs',
+    title: card ? 'This card fails again and again' : `${featureOf(picture, feature)?.title ?? feature} fails again and again`,
+    body: [card ? p(named(picture, card), ' was planned anew twice and still failed.') : p('Chats found a fault three times in a row, so you decide.')],
+  }),
+  review: ({ card }, { picture }) => ({
+    icon: 'reviewing',
+    title: 'A card needs your review',
+    body: [p('No chat may review ', named(picture, card), ', because all of them have worked on it. One more chat can do it, or you.')],
+  }),
+  stopped: ({ card }, { picture }) => ({
+    icon: 'planning',
+    title: 'A card needs a planner',
+    body: [p(named(picture, card), ' has failed, and no planner is here to plan it anew.')],
+  }),
+  'given back': ({ reasons }) => ({ icon: 'planning', title: 'The planner could not plan this', body: reasons.map((reason) => h('blockquote', null, reason)) }),
+  pc: ({ pc, name }) => ({
+    icon: 'quiet',
+    title: `${name || pc} is away`,
+    body: [p('It has not reported for more than five minutes. Is it off, or without a connection?')],
+  }),
+  wake: ({ chats }, { picture, press, copy }) => ({
+    icon: 'quiet',
+    title: chats.length === 1 ? 'Wake a chat' : `Wake ${count(chats.length, 'chat')}`,
+    body: [
+      p('Open each one and write: ', h('b', null, 'continue')),
+      h(
+        'ul',
+        { class: 'wake' },
+        chats.map(({ id, name, app, pc }) =>
+          h(
+            'li',
+            { 'data-key': id },
+            h('span', null, h('b', null, name), ` (${app}, ${where(pc, picture)})`),
+            button('It’s gone', () => press('chat/gone', { chat: id })),
+          ),
+        ),
+      ),
+    ],
+    acts: [button('Copy “continue”', () => copy('continue'), true)],
+  }),
+  lazy: ({ chats }) => ({
+    icon: 'quiet',
+    title: `${chats.map(({ name }) => name).join(', ')} did nothing`,
+    body: [p('It took three cards in a row and did nothing with them, so it was told to stop. Have a look at that chat. Another model may do better.')],
+  }),
+  planner: () => ({ icon: 'planning', title: 'A planner is missing', body: [p('There is something to plan, and no planner chat is here.')] }),
+  chat: () => ({ icon: 'working', title: 'A chat is missing', body: [p('There is a card that none of your chats may take. One more chat can.')] }),
+  stronger: ({ cards }, { picture }) => ({
+    icon: 'working',
+    title: 'A stronger model may help',
+    body: [
+      p('These cards failed although they were planned anew:'),
+      list(cards.map((id) => `${id} ${cardOf(picture, id)?.title ?? ''}`)),
+      p('One more chat with a stronger model may manage them.'),
+    ],
+  }),
+  stage: ({ later }) => ({ icon: 'planning', title: 'The next stage can be planned', body: [p('Still to come:'), list(later)] }),
+  slow: ({ card, chat }, { picture }) => ({
+    icon: 'waiting',
+    title: 'A card takes very long',
+    body: [p(h('b', null, chatOf(picture, chat)?.name ?? 'A chat'), ' has had ', named(picture, card), ' for more than two hours.')],
+  }),
+  edits: ({ files }) => ({ icon: 'needs', title: 'Whose edit is this?', body: [p('These files in your folder were changed:'), list(files)] }),
+  folder: ({ by, files, text }, { press }) => ({
+    icon: 'box',
+    title: `Your folder is ${count(by, 'card')} behind`,
+    body: [
+      p('What is finished is safe, but it could not be put into your folder.'),
+      files.length > 0 && p('These files are in the way: you have changed them, or a program holds them open.'),
+      files.length > 0 && list(files),
+      text && output(text),
+    ],
+    acts: [button('Try again', () => press('folder'), true)],
+  }),
+  list: ({ item, text }, { press }) => ({
+    icon: 'needs',
+    title: 'On your list',
+    body: [p(text)],
+    acts: [button('Done', () => press('list-done', { item }), true)],
+  }),
+  ideas: ({ count: n }) => ({
+    icon: 'ready',
+    title: n === 1 ? '1 idea is not planned yet' : `${n} ideas are not planned yet`,
+    body: [p('Nothing else is left to plan.')],
+  }),
+};
+
+/** @param {Need} need @param {Around} around @returns {Panel} */
+const panelOf = (need, around) => /** @type {(need: Need, around: Around) => Panel} */ (PANELS[need.kind])(need, around);
+
+/** All of them, one unfolded. @param {Around} around @param {string} open @param {(id: string) => void} unfold */
+export function needs(around, open, unfold) {
+  const all = around.picture.needs;
+  return h(
+    'section',
+    { class: 'needs-you', 'aria-label': 'Needs you' },
+    h('h2', null, all.length ? `Needs you (${all.length})` : 'Needs you'),
+    all.length
+      ? h(
+          'div',
+          { class: 'calls' },
+          all.map((need) => {
+            const { icon, title, body, acts = [] } = panelOf(need, around),
+              isOpen = need.id === open;
+            return h(
+              'article',
+              { class: isOpen ? 'call open' : 'call', 'data-key': need.id },
+              h('h3', null, h('button', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => unfold(need.id) }, sign(icon), title)),
+              isOpen && h('div', { class: 'more' }, ...body, acts.length > 0 && h('div', { class: 'acts' }, acts)),
+            );
+          }),
+        )
+      : h(
+          'p',
+          { class: 'calm' },
+          sign('done'),
+          around.picture.cards.length || around.picture.chats.length ? 'Nothing right now.' : 'Nothing yet. Write what you want built.',
+        ),
+  );
+}
+
+/** What the crew does without the owner. @param {Around} around */
+export const away = ({ picture: { alone }, press }) =>
+  h(
+    'section',
+    { class: 'away', 'aria-label': 'While you are away' },
+    h('h2', null, 'While you are away'),
+    h(
+      'div',
+      { class: 'switch', role: 'group', 'aria-label': 'What the crew does without you' },
+      h('button', { type: 'button', 'aria-pressed': String(!alone), onclick: () => press('alone', { on: false }) }, 'Ask me each time'),
+      h('button', { type: 'button', 'aria-pressed': String(alone), onclick: () => press('alone', { on: true }) }, 'Keep going without me'),
+    ),
+    h(
+      'p',
+      { class: 'soft' },
+      alone
+        ? 'Your crew approves its own plans and goes on until your list is finished. What you should try is collected here.'
+        : 'Every new plan waits for your yes.',
+    ),
+  );

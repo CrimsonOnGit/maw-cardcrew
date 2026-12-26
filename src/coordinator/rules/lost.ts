@@ -84,8 +84,8 @@ export function takeAway(db: Db, card: CardRow, saved: string | null, why: strin
   return true;
 }
 /** The owner frees a card. Not once the merge line has started testing it. */
-export function takeBack(db: Db, id: string, saved: string | null, now: number): Result {
+export function takeBack(db: Db, id: string, saved: string | null, now: number, behind?: Behind): Result {
   const card = cardOf(db, id);
   if (!card || !['working', 'review', 'merging'].includes(card.state)) return no('NOT_OPEN');
-  return takeAway(db, card, saved, 'taken back', now) ? { ok: true } : no('LANDING');
+  return takeAway(db, card, saved, 'taken back', now, behind) ? { ok: true } : no('LANDING');
 }

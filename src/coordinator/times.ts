@@ -33,6 +33,8 @@ export const TIMES = {
   /** The owner hears about a card that one chat has had for so long. */
   slow: 2 * HOUR,
   joinCode: 12 * HOUR,
+  /** The browser may be slow to open. */
+  ticket: 10 * MINUTE,
 };
 
 export const LIMITS = {

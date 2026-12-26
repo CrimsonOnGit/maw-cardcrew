@@ -1,0 +1,186 @@
+// What the buttons of the owner's page do. Whatever the owner answers belongs to what the page has shown: if that has changed meanwhile, nothing happens.
+import type { Folder } from '../shared/folder.ts';
+import type { Engine, FeatureRow } from './engine.ts';
+import type { HandIns } from './hand-ins.ts';
+import type { Codes } from './keys.ts';
+import type { Line } from './line.ts';
+import { UNKNOWN, type CardRow, type Code, type Result } from './rows.ts';
+import { laterOf } from './rules/goals.ts';
+import { waitingPlan } from './rules/plans.ts';
+import { LIMITS } from './times.ts';
+import type { Work } from './watch.ts';
+
+type Fields = Record<string, unknown>;
+type Refusal = Code | 'EMPTY' | 'UNREAD';
+export type Done = { ok: true; id?: number; folder?: Folder; note?: string } | { ok: false; code: Refusal; text: string; problems?: string[] };
+export type Actions = Record<string, (body: Fields) => Done | object | Promise<Done>>;
+
+export interface OwnerParts {
+  engine: Engine;
+  line: Line;
+  hand: HandIns;
+  codes: Codes;
+  /** Seconds. */
+  now: () => number;
+  /** The files of a chat on this PC, as a commit. null: they cannot be read right now. */
+  save: (card: string, round: number) => Promise<Work | null>;
+  /** The merge line and the page look again. */
+  changed: () => void;
+}
+
+const CHANGED = 'This has changed in the meantime. The page now shows how it stands.';
+const WORDS: Partial<Record<Refusal, string>> = {
+  EMPTY: 'Please write something first.',
+  TOO_MANY: `An idea can have ${LIMITS.ideaLength} letters at most.`,
+  NEEDED: 'The plan needs this card, so it cannot be dropped alone. Write a new request instead.',
+  LANDING: 'This card is being tested for the project right now, so it is too late.',
+  PROBLEMS: 'The plan no longer fits to what was built meanwhile. It went back to the planner.',
+  UNREAD: 'The files of this card cannot be read right now. Another program may hold them open. Try again in a minute.',
+};
+const no = (code: Refusal, problems?: string[]): Done => ({ ok: false, code, text: WORDS[code] ?? CHANGED, ...(problems ? { problems } : {}) });
+const said = (result: Result): Done => (result.ok ? result : no(result.code, result.problems));
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+const number = (value: unknown): number => (Number.isSafeInteger(value) ? (value as number) : -1);
+/** The answers of a form, one line each. */
+const lines = (answers: [string, unknown][]): string =>
+  answers
+    .filter(([, answer]) => text(answer))
+    .map(([question, answer]) => `${question}: ${text(answer)}`)
+    .join('\n');
+
+export function ownerActions(parts: OwnerParts): Actions {
+  const all: Actions = { ...requests(parts), ...plans(parts), ...cards(parts), ...crew(parts), ...project(parts) };
+  return Object.fromEntries(
+    Object.entries(all).map(([name, action]) => [
+      name,
+      async (body: Fields) => {
+        const done = await action(body);
+        parts.changed();
+        return done;
+      },
+    ]),
+  ) as Actions;
+}
+
+function requests({ engine, now }: OwnerParts): Actions {
+  const written = (body: Fields, work: (words: string) => Done): Done => (text(body.text) ? work(text(body.text)) : no('EMPTY'));
+  return {
+    request: (body) => written(body, (words) => ({ ok: true, id: engine.request(words, body.prototype !== false, now()) })),
+    'request/change': (body) => written(body, (words) => said(engine.changeRequest(number(body.id), words, now()))),
+    'request/drop': ({ id }) => said(engine.dropRequest(number(id), now())),
+    report: ({ happens, instead, where, feature }) => {
+      if (!text(happens) || !text(instead)) return no('EMPTY');
+      const words = lines([
+        ['What happens', happens],
+        ['What should happen instead', instead],
+        ['Where in the code it may be', where],
+      ]);
+      return said(engine.report(words, [], text(feature), now()));
+    },
+    feature: ({ feature, round, works, did, expected, happened }) => {
+      const built = engine.db.one<FeatureRow>('select * from features where id = ?', text(feature));
+      if (built?.round !== number(round)) return no('STALE');
+      if (works === true) return said(engine.feature(built.id, true, '', now()));
+      const words = lines([
+        ['What I did', did],
+        ['What I expected', expected],
+        ['What happened', happened],
+      ]);
+      return words ? said(engine.feature(built.id, false, words, now())) : no('EMPTY');
+    },
+    stage: (body) => said(engine.nextStage(number(body.goal), text(body.text), now())),
+    'later/drop': ({ goal, line, text: words }) =>
+      laterOf(engine.db, number(goal))[number(line)] === words ? said(engine.dropLater(number(goal), number(line), now())) : no('STALE'),
+    'later/end': ({ goal }) => said(engine.dropLater(number(goal), null, now())),
+    'idea/add': (body) => written(body, (words) => said(engine.idea(words, now()))),
+    'idea/drop': ({ id }) => said(engine.dropIdea(number(id), now())),
+    'idea/open': ({ id }) => said(engine.openIdea(number(id), now())),
+    'idea/plan': ({ ids }) => said(engine.planIdeas(Array.isArray(ids) ? ids.map(number) : [], now())),
+  };
+}
+
+function plans({ engine, hand, now }: OwnerParts): Actions {
+  const read = (plan: unknown): boolean => waitingPlan(engine.db)?.id === number(plan);
+  return {
+    'plan/approve': ({ plan }) => (read(plan) ? said(engine.approvePlan(now())) : no('STALE')),
+    'plan/answer': ({ plan, text: words }) => {
+      if (!read(plan)) return no('STALE');
+      return text(words) ? said(engine.answerPlan(text(words), now())) : no('EMPTY');
+    },
+    accept: async ({ plan, card, try: round }) => {
+      if (plan !== undefined) return said(engine.acceptCommands(number(plan), true, now()));
+      return isNow(engine, card, round) ? said(await hand.allow(text(card))) : no('STALE');
+    },
+    refuse: async ({ plan, card, try: round, text: words }) => {
+      if (plan !== undefined) return said(engine.acceptCommands(number(plan), false, now()));
+      return isNow(engine, card, round) ? said(await hand.refuse(text(card), text(words))) : no('STALE');
+    },
+  };
+}
+/** Is it still the hand-in that the owner has looked at? */
+const isNow = ({ db }: Engine, card: unknown, round: unknown): boolean => db.has('select 1 from cards where id = ? and try = ?', text(card), number(round));
+
+function cards({ engine, save, now }: OwnerParts): Actions {
+  return {
+    judge: ({ card, try: round, works, text: words }) => {
+      if (!isNow(engine, card, round)) return no('STALE');
+      if (works !== true && !text(words)) return no('EMPTY');
+      return said(engine.ownerJudge(text(card), works === true ? 'approve' : 'changes', text(words), now()));
+    },
+    'take-back': async ({ card, try: round }) => {
+      if (!isNow(engine, card, round)) return no('STALE');
+      const work = await workOn(engine, save, text(card));
+      if (!work) return no('UNREAD');
+      return isNow(engine, card, round) ? said(engine.takeBack(text(card), work.saved === UNKNOWN ? null : work.saved, now(), work.behind)) : no('STALE');
+    },
+    drop: ({ card }) => said(engine.drop(text(card), now())),
+    'card/again': ({ card }) => said(engine.cutAgain(text(card), now())),
+  };
+}
+/** Only what lies on this PC can be looked at. */
+async function workOn({ db }: Engine, save: OwnerParts['save'], id: string): Promise<Work | null> {
+  const card = db.one<CardRow>("select * from cards where id = ? and state = 'working'", id),
+    here = card && db.has("select 1 from chats where id = ? and pc = ''", card.worker);
+  return here ? save(id, card.try) : { saved: null };
+}
+
+function crew({ engine, codes, save, now }: OwnerParts): Actions {
+  return {
+    code: ({ role, app, fresh }) => codes.line(role === 'planner' ? 'planner' : 'crew', text(app), now(), !!fresh),
+    chats: ({ app, plan }) => {
+      engine.chatsUse(text(app), text(plan), now());
+      return { ok: true };
+    },
+    'chat/gone': ({ chat }) => said(engine.chatGone(text(chat), now())),
+    'chat/remove': async ({ chat }) => {
+      const id = text(chat),
+        card = engine.db.one<{ card: string }>("select card from jobs where chat = ? and kind = 'work'", id)?.card;
+      const work = card ? await workOn(engine, save, card) : { saved: null };
+      return work ? said(engine.removeChat(id, work.saved, now())) : no('UNREAD');
+    },
+    pause: ({ on }) => {
+      engine.pause(on === true, now());
+      return { ok: true };
+    },
+    alone: ({ on }) => said(engine.keepGoing(on === true, now())),
+  };
+}
+
+function project({ engine, line, now }: OwnerParts): Actions {
+  return {
+    'test-main': () => {
+      engine.testMain(now());
+      return { ok: true };
+    },
+    'note-done': () => said(engine.noteDone(now())),
+    'line/go': () => {
+      line.go();
+      return { ok: true };
+    },
+    'line/adopt': async () => said(await line.adopt()),
+    'line/restore': async () => said(await line.restore()),
+    folder: async () => ({ ok: true, folder: await line.updateFolder() }),
+    'list-done': ({ item }) => said(engine.ownerDone(number(item), now())),
+  };
+}

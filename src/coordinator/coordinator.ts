@@ -22,6 +22,8 @@ import { Line } from './line.ts';
 import { Live } from './live.ts';
 import { orders } from './orders.ts';
 import { checkPlan } from './plan-check.ts';
+import { ownerActions, type Actions } from './owner.ts';
+import { pagesIn, type Pages } from './pages.ts';
 import { picture } from './picture.ts';
 import { writePlanFile } from './plan-file.ts';
 import { pathsOf } from './rules/cards.ts';
@@ -49,6 +51,8 @@ export interface Settings {
   now?: () => number;
   /** How long the merge line waits before it tries something again that git could not do. */
   pauseMs?: number;
+  /** Opens an address in the browser of the owner. */
+  open?: (address: string) => Promise<void>;
   log?: (error: unknown) => void;
 }
 
@@ -67,6 +71,8 @@ export class Coordinator {
   readonly codes: Codes;
   readonly speaker: Speaker;
   readonly side: Side;
+  /** What the buttons of the page do. */
+  readonly actions: Actions;
   readonly #live: Live;
   readonly #settings: Settings;
   readonly #now: () => number;
@@ -128,6 +134,15 @@ export class Coordinator {
     this.#writing = new Again(() => writePlanFile(engine.db, root), 1000);
     const log = settings.log ?? console.error,
       watch = new Watch({ engine, vault, side: this.side, now, log });
+    this.actions = ownerActions({
+      engine,
+      line: this.line,
+      hand: this.hand,
+      codes: this.codes,
+      now,
+      save: async (card, round) => (this.side.saved ? watch.save(card, round) : { saved: null }),
+      changed: () => this.#changed(),
+    });
     this.#watching = new Again(async () => {
       try {
         await this.side.layOut?.();
@@ -154,9 +169,10 @@ export class Coordinator {
       site = new Coordinator(settings, project, engine, vault, await Keys.open(state, engine.db));
       if (engine.db.number('one_at_a_time')) site.runner.atOnce = 1;
       engine.restarted(site.#now());
-      const ready = Promise.withResolvers<void>();
+      const ready = Promise.withResolvers<void>(),
+        pages = await pagesIn(fileURLToPath(new URL('../board/', import.meta.url)));
       ready.promise.catch(() => {});
-      site.#server = await Server.open(site.#door(ready.promise), port);
+      site.#server = await Server.open(site.#door(ready.promise, pages), port);
       await (site.side.open?.({ project, state, port: site.port }) ?? Promise.resolve()).then(ready.resolve, (error: unknown) => {
         ready.reject(error);
         throw error;
@@ -174,6 +190,10 @@ export class Coordinator {
     const { engine, vault, runner } = this,
       { root, branch } = this.#settings;
     return { engine, vault, runner, root, branch, now: this.#now };
+  }
+  /** Opens the owner's page. Its address signs it in, once. */
+  async showPage(): Promise<void> {
+    await this.#settings.open?.(`http://127.0.0.1:${this.port}/#${this.keys.ticket()}`);
   }
   get port(): number {
     return this.#server!.port;
@@ -229,7 +249,7 @@ export class Coordinator {
   // ---- the door ----
 
   /** ready: the folders of the chats are there. A command that comes earlier waits for that. */
-  #door(ready: Promise<void>): Parameters<typeof Server.open>[0] {
+  #door(ready: Promise<void>, pages: Pages): Parameters<typeof Server.open>[0] {
     const { project, keys, desk, side, speaker } = this,
       { state, log = console.error } = this.#settings;
     return {
@@ -247,9 +267,9 @@ export class Coordinator {
         await saveChatKey(state, joined.id, key);
         return { ...chat, text: speaker.joined(chat.id, chat.app) };
       },
-      owner: {
-        code: ({ role, app, fresh }) => this.codes.line(role === 'planner' ? 'planner' : 'crew', String(app ?? ''), this.#now(), !!fresh),
-      },
+      owner: this.actions,
+      pages,
+      show: () => this.showPage(),
     };
   }
 

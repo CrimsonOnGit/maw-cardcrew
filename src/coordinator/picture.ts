@@ -48,6 +48,8 @@ export interface ShownFeature {
   title: string;
   goal: number | null;
   state: FeatureState;
+  /** How often it was built. An answer of the owner belongs to one of these times. */
+  round: number;
   /** Its cards. */
   done: number;
   all: number;
@@ -143,6 +145,7 @@ function shownFeatures(db: Db, cards: ShownCard[]): ShownFeature[] {
       title: feature.title,
       goal: feature.of_goal,
       state: feature.state,
+      round: feature.round,
       done: mine.filter(({ state }) => state === 'done').length,
       all: mine.length,
       tried: { by: feature.tried_by, text: feature.tried_text },

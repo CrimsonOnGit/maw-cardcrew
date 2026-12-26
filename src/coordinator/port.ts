@@ -5,7 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { writeWhole } from '../shared/disk.ts';
 import { proofKey } from '../shared/state.ts';
-import { whoIsThere } from '../shared/who.ts';
+import { askToShow, whoIsThere } from '../shared/who.ts';
 
 export interface Start {
   port: number;
@@ -19,9 +19,12 @@ export const lastStart = (state: string): Promise<Start | null> =>
   );
 export const noteStart = (state: string, start: Start): Promise<void> => writeWhole(fileOf(state), JSON.stringify(start));
 
-export async function runsAlready(state: string, project: string): Promise<boolean> {
+/** Is it running? Then it opens its page again. */
+export async function comesBack(state: string, project: string): Promise<boolean> {
   const [last, key] = await Promise.all([lastStart(state), proofKey(state)]);
-  return !!last && !!key && (await whoIsThere(last.port, project, key)) === 'here';
+  if (!last || !key || (await whoIsThere(last.port, project, key)) !== 'here') return false;
+  await askToShow(last.port, project, key);
+  return true;
 }
 
 /** Below the ports that the system gives to programs by itself. */
