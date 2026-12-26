@@ -256,3 +256,53 @@ describe('files further up', { concurrency: 4, timeout: 60_000 }, () => {
       ),
     );
 });
+
+describe('packages that a program opens by their path', { concurrency: 4, timeout: 60_000 }, () => {
+  /** Not through the search of Node, which looks further up. */
+  const SERVE = "const text = require('fs').readFileSync('node_modules/drawing/build/drawing.js', 'utf8');\nif (text !== 'draw') throw new Error(text);\n";
+  const FILES = {
+    '.gitignore': 'node_modules/\n.cardcrew/\n',
+    'package.json':
+      '{ "name": "game", "private": true, "dependencies": { "drawing": "1.0.0", "@big/one": "1.0.0", "missing": "1.0.0" }, "devDependencies": { "helper": "1.0.0" } }\n',
+    'serve.js': SERVE,
+  };
+  const game = (work: (crew: Crew) => Promise<void>): (() => Promise<void>) =>
+    withCrew(
+      async (crew) => {
+        await put(crew.p.root, {
+          'node_modules/drawing/build/drawing.js': 'draw',
+          'node_modules/@big/one/index.js': '1',
+          'node_modules/helper/index.js': '1',
+          'node_modules/deep/index.js': '1',
+        });
+        crew.use({ check: 'node serve.js', setup: INSTALL });
+        await work(crew);
+      },
+      { files: FILES },
+    );
+  test(
+    'they lie in the folder of a test and of a card too, as links',
+    game(async (crew) => {
+      await crew.approved('C1', { 'a.js': '1\n' });
+      await crew.run();
+      equal(crew.state('C1'), 'done', crew.output('C1'));
+      deepEqual(crew.ran, ['node serve.js'], 'nothing has to be installed for that');
+      const dir = path.join(crew.p.root, '.cardcrew', 'work', 'C2-1');
+      await put(dir, { 'package.json': FILES['package.json'] });
+      await linkOwn(crew.p.root, dir);
+      deepEqual((await readdir(path.join(dir, 'node_modules'))).sort(), ['@big', 'drawing', 'helper'], 'only what package.json names');
+      equal(await readFile(path.join(dir, 'node_modules/drawing/build/drawing.js'), 'utf8'), 'draw');
+      await rm(dir, { recursive: true });
+      equal(existsSync(path.join(crew.p.root, 'node_modules/drawing/build/drawing.js')), true, "the owner's stay when the folder goes");
+    }),
+  );
+  test(
+    'a folder with an installation of its own is left alone',
+    game(async (crew) => {
+      const dir = path.join(crew.p.root, '.cardcrew', 'work', 'C2-1');
+      await put(dir, { 'package.json': FILES['package.json'], 'node_modules/.package-lock.json': '{}', 'node_modules/helper/index.js': '2' });
+      await linkOwn(crew.p.root, dir);
+      deepEqual((await readdir(path.join(dir, 'node_modules'))).sort(), ['.package-lock.json', 'helper']);
+    }),
+  );
+});

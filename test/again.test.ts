@@ -25,14 +25,16 @@ test('work that many ask for is done once now and once afterwards, never twice a
 
 test('between two times there is a pause, and the end does not wait for it', async () => {
   let times = 0;
-  const again = new Again(async () => void times++, 100);
+  const at: number[] = [],
+    again = new Again(async () => {
+      times++;
+      at.push(performance.now());
+    }, 100);
   again.ask();
-  await soon(20);
+  while (times < 1) await soon(5);
   again.ask();
-  await soon(20);
-  equal(times, 1);
-  await soon(120);
-  equal(times, 2);
+  while (times < 2) await soon(5);
+  ok(at[1]! - at[0]! > 95, `only ${at[1]! - at[0]!} ms`);
   await soon(120);
   again.ask();
   await soon(20);

@@ -69,7 +69,7 @@ async function ownPackages(root: string): Promise<Link[]> {
   return found;
 }
 
-/** Links the project's own packages to the files in this folder. What an installation has put there already stays. */
+/** Links the project's own packages to the files in this folder, and the installed ones to the project. What an installation has put there already stays. */
 export async function linkOwn(root: string, dir: string): Promise<void> {
   const modules = path.join(dir, 'node_modules');
   for (const { name, place } of await ownPackages(root)) {
@@ -85,6 +85,24 @@ export async function linkOwn(root: string, dir: string): Promise<void> {
       await mkdir(link);
       await writeFile(path.join(link, 'package.json'), JSON.stringify({ name, exports: './this-package-is-no-longer-part-of-the-project.js' }) + '\n');
     }
+  }
+  await linkInstalled(root, dir);
+}
+
+/** Node finds the packages of the project further up by itself. A program that opens one by its path, such as a server that gives it out to the browser, does not. */
+async function linkInstalled(root: string, dir: string): Promise<void> {
+  const modules = path.join(dir, 'node_modules');
+  if (existsSync(path.join(modules, '.package-lock.json'))) return; // it has an installation of its own
+  const wanted = await readFile(path.join(dir, 'package.json'), 'utf8').then(
+    (text) => JSON.parse(text) as Record<string, object | undefined>,
+    () => ({}) as Record<string, undefined>,
+  );
+  for (const name of ['dependencies', 'devDependencies', 'optionalDependencies'].flatMap((kind) => Object.keys(wanted[kind] ?? {}))) {
+    const link = path.join(modules, name),
+      target = path.join(root, 'node_modules', name);
+    if (name.split('/').includes('..') || existsSync(link) || !existsSync(target)) continue;
+    await mkdir(path.dirname(link), { recursive: true });
+    await symlink(target, link, 'junction');
   }
 }
 

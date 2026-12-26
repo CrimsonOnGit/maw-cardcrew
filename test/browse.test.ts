@@ -2,7 +2,7 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -153,6 +153,16 @@ describe('look', { concurrency: 3, timeout: 120_000 }, () => {
       const { text } = await run('game.html');
       match(text, /\nIt draws \d+ pictures a second\.\nThere is no text on the page\.\n/);
       ok(existsSync(path.join(dir, '.cardcrew/pictures/end.png')));
+    }));
+
+  test('in the folder of a card it names the pictures the way the chat finds them, from the project', () =>
+    looking(async (run) => {
+      const { dir } = await run('help');
+      await mkdir(path.join(dir, '.cardcrew'));
+      await writeFile(path.join(dir, '.cardcrew/where.json'), JSON.stringify({ root: path.dirname(dir) }));
+      await writeFile(path.join(dir, 'a.html'), 'Hi');
+      const { text } = await run('a.html', 'picture shop');
+      ok(text.startsWith(`1. picture shop: ${path.basename(dir)}/.cardcrew/pictures/shop.png\n`), text);
     }));
 
   test('without an address, or with a word that is no step, it explains itself', () =>
