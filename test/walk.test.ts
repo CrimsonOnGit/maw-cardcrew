@@ -63,6 +63,8 @@ test('from a plain folder to a crew at work, by clicking only', { timeout: 180_0
       await page.getByLabel('What should be different?').fill('Please keep it small.');
       await page.getByRole('button', { name: 'Send back' }).click();
       await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      // The page shows the old plan for up to half a second more.
+      await page.getByRole('button', { name: 'Read the plan' }).first().waitFor({ state: 'detached' });
       await planner.live(sent);
       match(planner.read.join('\n'), /Please keep it small\./);
 

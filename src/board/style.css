@@ -116,7 +116,7 @@ h2 { font-size: var(--size-name); }
 .i.turn { animation: turn 1.5s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 .soft { color: var(--soft); }
-.btn { min-height: 38px; padding: 7px 15px; border-radius: var(--round-small); background: var(--raise); font-weight: 600; white-space: nowrap; transition: background-color 0.15s, transform 0.1s; }
+.btn { min-height: 38px; padding: 7px 15px; border-radius: var(--round-small); background: var(--raise); font-weight: 600; transition: background-color 0.15s, transform 0.1s; }
 .btn:hover { background: var(--raise-more); }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: 0.5; cursor: default; }
@@ -149,7 +149,7 @@ blockquote { margin-top: 6px; padding-left: 12px; border-left: 3px solid current
 body.offline .crew .face * { animation: none; }
 
 .sheet { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); gap: 22px var(--gap); padding: 4px var(--gap) 40px; max-width: 1760px; margin: 0 auto; }
-.main { grid-column: 1; grid-row: 1; min-width: 0; display: grid; gap: 24px; align-content: start; }
+.main { grid-column: 1; grid-row: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
 .side { grid-column: 2; grid-row: 1; display: grid; gap: 28px; align-content: start; }
 
 /* ---- what needs the owner ---- */

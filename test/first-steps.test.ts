@@ -307,6 +307,8 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         () => quietPicture({ first: { files: [LONG], count: 1, bytes: 5, left: [{ path: LONG, why: 'It is large.' }] } }),
         async (stage, page) => {
           await page.getByRole('button', { name: 'Save first version' }).waitFor();
+          // Other systems have wider letters.
+          await page.evaluate(() => ['--text', '--head'].forEach((name) => document.documentElement.style.setProperty(name, 'Verdana, "DejaVu Sans"')));
           deepEqual(await cutOff(page), []);
           stage.show({ first: null, setup: { ...SETUP, state: 'ask' }, requests: [asked({ text: LONG })], needs: [planNeed] });
           await step(page, 'Check the commands of your project');
