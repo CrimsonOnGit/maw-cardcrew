@@ -9,6 +9,8 @@
 const KEY = 'key',
   /** A picture comes every five seconds, also if nothing has changed. After so long without one, nobody is there. */
   SILENCE = 8000,
+  /** The first picture comes at once, unless something in the browser holds the line back. */
+  FIRST = 2000,
   AGAIN = 1500;
 
 /** The address signs the page in, once. The key stays in this tab only. */
@@ -24,6 +26,10 @@ async function keyOf() {
 
 export class Link {
   #key = '';
+  /** A picture has come over the line. */
+  #heard = false;
+  /** Asks at once instead of after a while. */
+  #hurry = () => {};
   /** @param {(picture: Shown) => void} drawn @param {(state: State) => void} state */
   constructor(drawn, state) {
     this.drawn = drawn;
@@ -34,16 +40,39 @@ export class Link {
     this.#key = await keyOf();
     if (!this.#key) return this.state('nobody');
     for (;;) {
-      if ((await this.#follow()) === 'old') return this.state('old');
+      let end = await this.#follow();
+      // Some extensions collect an answer until it is complete, and the line never is. Then the page asks again and again.
+      if (end !== 'old' && !this.#heard) end = await this.#ask();
+      if (end === 'old') return this.state('old');
       this.state('offline');
       await new Promise((go) => setTimeout(go, AGAIN));
     }
   }
 
+  /** Until nobody answers. */
+  async #ask() {
+    for (;;) {
+      const answer = await fetch('/o/picture', { headers: this.#who(), signal: AbortSignal.timeout(SILENCE) }).catch(() => null);
+      if (answer?.status === 401) return 'old';
+      const picture = answer?.ok ? await answer.json().catch(() => null) : null;
+      if (!picture) return 'over';
+      try {
+        this.state('live');
+        this.drawn(picture);
+      } catch (error) {
+        console.error(error);
+        return 'over';
+      }
+      await new Promise((go) => {
+        this.#hurry = () => go(null);
+        setTimeout(go, FIRST);
+      });
+    }
+  }
   /** Until the line ends. */
   async #follow() {
     const stop = new AbortController();
-    let timer = setTimeout(() => stop.abort(), SILENCE);
+    let timer = setTimeout(() => stop.abort(), this.#heard ? SILENCE : FIRST);
     try {
       const answer = await fetch('/o/live', { headers: this.#who(), signal: stop.signal });
       if (answer.status === 401) return 'old';
@@ -56,6 +85,7 @@ export class Link {
         rest = lines.pop() ?? '';
         const last = lines.at(-1);
         if (last === undefined) continue;
+        this.#heard = true;
         clearTimeout(timer);
         timer = setTimeout(() => stop.abort(), SILENCE);
         this.state('live');
@@ -73,6 +103,7 @@ export class Link {
     try {
       const answer = await fetch(`/o/${name}`, { method: 'POST', headers: this.#who(), body: JSON.stringify(body) }),
         said = await answer.json();
+      this.#hurry();
       return answer.ok ? { ok: true, ...said } : { ok: false, text: 'That did not work. Please try again.' };
     } catch {
       return { ok: false, text: 'MAW Cardcrew does not answer. Is it still running?' };

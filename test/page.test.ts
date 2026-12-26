@@ -38,6 +38,32 @@ describe('the page', { concurrency: 4 }, () => {
   );
 
   test(
+    'if something in the browser holds the line back, the page asks again and again instead',
+    withStage(quietPicture, async (stage, page) => {
+      // Some extensions collect an answer until it is complete, and this one never is.
+      await page.route('**/o/live', () => {});
+      await page.reload();
+      await page.locator('.live:not(.off)').waitFor({ timeout: 6000 });
+      const { project } = stage.picture;
+      stage.show({ project: { ...project, name: 'Another name' } });
+      await page.getByRole('heading', { name: 'Another name' }).waitFor({ timeout: 6000 });
+      equal(await page.getByText('MAW Cardcrew does not answer').count(), 0);
+      // What a button changes is there at once, and not only with the next question.
+      await page.route('**/o/pause', (route) => {
+        stage.show({ paused: true });
+        return route.fulfill({ json: { ok: true } });
+      });
+      await page.getByRole('button', { name: 'Pause' }).click();
+      await page.getByText('Paused', { exact: true }).waitFor({ timeout: 1500 });
+      // Nobody there, and then somebody again.
+      await page.route('**/o/picture', (route) => route.abort());
+      await page.getByText(/^Offline since/).waitFor({ timeout: 6000 });
+      await page.unroute('**/o/picture');
+      await page.getByText('Paused', { exact: true }).waitFor({ timeout: 6000 });
+    }),
+  );
+
+  test(
     'a request is written with the keyboard alone, while the crew goes on',
     withSite(
       async (site: Site) => {
