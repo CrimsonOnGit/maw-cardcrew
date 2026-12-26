@@ -6,6 +6,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import type { Settings } from '../src/coordinator/coordinator.ts';
+import { shell as realShell } from '../src/shared/command.ts';
 import { CHECK, fine, wrong } from './crew.ts';
 import { soon } from './desk.ts';
 import { FakeChat, runCrew } from './fake-chat.ts';
@@ -265,7 +266,9 @@ describe('chats and their command', { concurrency: 4, timeout: (SECONDS + 180) *
           asked.resolve({ answer });
           return answer;
         };
-        const shell = spawn('sh', ['-c', `./.cardcrew/crew next ${maple.me}; echo end`], { cwd: site.p.root, stdio: 'ignore', windowsHide: true });
+        // Git for Windows has a second sh that only starts this one. If an app ends just that one, nobody here can notice.
+        const { file } = await realShell(),
+          shell = spawn(file, ['-c', `./.cardcrew/crew next ${maple.me}; echo end`], { cwd: site.p.root, stdio: 'ignore', windowsHide: true });
         const { answer } = await asked.promise;
         await soon(500); // so that it really waits
         shell.kill();

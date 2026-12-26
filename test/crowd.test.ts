@@ -9,8 +9,9 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Db } from '../src/coordinator/db.ts';
 import { makeState } from '../src/shared/state.ts';
-import { crowd, freePort, Victim, type Seen } from './crowd/chats.ts';
+import { crowd, Victim, type Seen } from './crowd/chats.ts';
 import { CHECK, FILES } from './crew.ts';
+import { freePort } from './ports.ts';
 import { Project } from './repo.ts';
 
 const long = !!process.env.LONG;

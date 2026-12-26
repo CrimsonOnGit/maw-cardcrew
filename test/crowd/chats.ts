@@ -20,14 +20,6 @@ export interface Seen {
   retries: number;
 }
 
-export async function freePort(): Promise<number> {
-  const server = http.createServer();
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  const { port } = server.address() as { port: number };
-  await new Promise((done) => server.close(done));
-  return port;
-}
-
 /** The program that is killed. It prints one line with what the chats need when it is ready. */
 export class Victim {
   readonly #args: string[];

@@ -1,12 +1,11 @@
 // The project shows whether its own check passes in a new folder, before the first chat begins.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
-import { once } from 'node:events';
-import { createServer } from 'node:net';
 import path from 'node:path';
 import { test } from 'node:test';
 import { noteProject, tryProject, type Found } from '../src/coordinator/try-project.ts';
 import { Runner } from '../src/coordinator/runner.ts';
 import { FILES, withCrew, type Crew } from './crew.ts';
+import { freePort } from './ports.ts';
 import { put, read } from './repo.ts';
 
 const partsOf = (crew: Crew) => ({
@@ -116,11 +115,7 @@ test(
   withCrew(async (crew) => {
     await crew.runner.end();
     crew.runner = new Runner({ atOnce: 4 });
-    const free = createServer().listen(0, '127.0.0.1');
-    await once(free, 'listening');
-    const { port } = free.address() as { port: number };
-    free.close();
-    await once(free, 'close');
+    const port = await freePort();
     // The first time it runs alone and passes. After that, whoever has the port keeps it until the other one has met it, however late that one starts.
     const script = `const net = require('net'), fs = require('fs'), flag = ${JSON.stringify(crew.outside('alone'))};
       if (!fs.existsSync(flag)) { fs.writeFileSync(flag, ''); process.exit(); }

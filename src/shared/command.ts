@@ -25,7 +25,7 @@ interface Shell {
 }
 let found: Promise<Shell> | undefined;
 /** On Windows the sh that comes with Git, so that one command works on every PC. Not bin/sh.exe: that one is only a door to the real one. */
-function shell(): Promise<Shell> {
+export function shell(): Promise<Shell> {
   if (!windows) return Promise.resolve({ file: 'sh', folders: [] });
   return (found ??= git(['--exec-path']).then(({ out }) => {
     const own = path.resolve(out.toString().trim(), '..', '..'),

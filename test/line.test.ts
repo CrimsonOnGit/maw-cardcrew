@@ -1,11 +1,10 @@
 // The merge line with real git and real checks: what lands and what goes back.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
-import { createServer } from 'node:net';
-import { once } from 'node:events';
 import { describe, test } from 'node:test';
 import { CHECK, fine, withCrew, wrong, type Crew } from './crew.ts';
 import { read } from './repo.ts';
 import { card, join, TRY } from './plans.ts';
+import { freePort } from './ports.ts';
 import { cardIn, code, feature, planned } from './world.ts';
 
 describe('landing', { concurrency: 4, timeout: 60_000 }, () => {
@@ -144,11 +143,7 @@ describe('proofs', { concurrency: 4, timeout: 60_000 }, () => {
     'proofs that need the same port do not break the project: they run one after the other from then on',
     withCrew(async (crew) => {
       crew.runner.atOnce = 2; // also on a PC with two cores
-      const server = createServer().listen(0, '127.0.0.1');
-      await once(server, 'listening');
-      const { port } = server.address() as { port: number };
-      server.close();
-      await once(server, 'close');
+      const port = await freePort();
       const serve = `node -e "require('net').createServer().listen(${port}, '127.0.0.1', function () { setTimeout(() => { console.log('served'); this.close(); }, 700); })"`;
       crew.finished('one', serve, 'served');
       crew.finished('two', serve, 'served');
@@ -156,7 +151,7 @@ describe('proofs', { concurrency: 4, timeout: 60_000 }, () => {
       await crew.approved('C2', { 'feat/b.js': fine });
       await crew.run();
       ok(!crew.broken);
-      equal(crew.state('C1', 'C2'), 'done done');
+      equal(crew.state('C1', 'C2'), 'done done', crew.output('C1') + crew.output('C2'));
       equal(crew.ran.filter((command) => command === serve).length, 6, 'twice for the first card, once for the second');
     }),
   );
