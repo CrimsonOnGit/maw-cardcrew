@@ -1,5 +1,6 @@
 // "Needs you": everything that waits for the owner, the most important first.
 import type { Folder } from '../shared/folder.ts';
+import type { Commit } from '../shared/look.ts';
 import { short } from '../shared/texts.ts';
 import type { Db } from './db.ts';
 import type { Asks } from './engine.ts';
@@ -7,7 +8,7 @@ import type { Stopped } from './line.ts';
 import type { ChatRow, FeatureRow, PlanRow } from './rows.ts';
 import type { ShownPackages } from './packages-here.ts';
 import { newCommands, type NewCommand } from './plan-page.ts';
-import { cardOf } from './rules/cards.ts';
+import { cardOf, UNFINISHED } from './rules/cards.ts';
 import { failsAgain, featureOf } from './rules/features.ts';
 import { laterOf } from './rules/goals.ts';
 import { bodyOf, waitingPlan } from './rules/plans.ts';
@@ -22,8 +23,9 @@ type Entry =
   | { kind: 'click'; card: string }
   /** note: the plan that says what the owner has to do. */
   | { kind: 'broken'; output: string; note: number | null }
-  | { kind: 'line'; why: Stopped['why']; text: string }
-  | { kind: 'prototype'; goal: number; features: string[] }
+  /** commits: those that nobody knows. lost: something that had landed is not part of `main` any more. */
+  | { kind: 'line'; why: Stopped['why']; text: string; lost: boolean; commits: Commit[] }
+  | { kind: 'prototype'; goal: number; features: string[]; later: string[] }
   | { kind: 'try'; feature: string }
   /** It failed again and again. One of the two is ''. */
   | { kind: 'again'; card: string; feature: string }
@@ -38,7 +40,8 @@ type Entry =
   | { kind: 'chat' }
   /** A chat with a stronger model may manage what the others did not. */
   | { kind: 'stronger'; cards: string[] }
-  | { kind: 'stage'; goal: number; later: string[] }
+  /** stage: the one that is nearly built, with its features and the cards that are still open. */
+  | { kind: 'stage'; goal: number; stage: number; features: string[]; open: string[]; later: string[] }
   | { kind: 'slow'; card: string; chat: string }
   | { kind: 'edits'; files: string[] }
   | { kind: 'folder'; by: number; why: string; files: string[]; text: string }
@@ -61,11 +64,11 @@ export function needs(db: Db, { asks, stopped, folder, packages }: Around): Need
     ...plans(db, asks),
     ...asks.clicks.map((card): Need => ({ id: `click:${card}`, kind: 'click', card })),
     ...(db.number('broken') ? [{ id: 'broken', kind: 'broken', output: db.text('broken_output'), note: asks.note } as const] : []),
-    ...(stopped ? [{ id: 'line', kind: 'line', why: stopped.why, text: stopped.why === 'git' ? stopped.text : '' } as const] : []),
+    ...(stopped ? [lineStands(stopped)] : []),
     ...toTry(db, asks),
     ...asks.reviewer.map((card): Need => ({ id: `review:${card}`, kind: 'review', card })),
     ...crew(db, asks),
-    ...asks.stages.map((goal): Need => ({ id: `stage:${goal}`, kind: 'stage', goal, later: laterOf(db, goal) })),
+    ...asks.stages.map((goal) => stage(db, goal)),
     ...asks.slow.map((card): Need => ({ id: `slow:${card}`, kind: 'slow', card, chat: cardOf(db, card)!.worker ?? '' })),
     ...(asks.edits.length ? [{ id: 'edits', kind: 'edits', files: asks.edits } as const] : []),
     ...(folder?.state === 'behind'
@@ -76,6 +79,24 @@ export function needs(db: Db, { asks, stopped, folder, packages }: Around): Need
     ...asks.list.map(({ id, text }): Need => ({ id: `list:${id}`, kind: 'list', item: id, text })),
     ...(asks.ideas ? [{ id: 'ideas', kind: 'ideas', count: asks.ideas } as const] : []),
   ];
+}
+
+const lineStands = (stopped: Stopped): Need =>
+  stopped.why === 'git'
+    ? { id: 'line', kind: 'line', why: 'git', text: stopped.text, lost: false, commits: [] }
+    : { id: 'line', kind: 'line', why: 'moved', text: '', lost: stopped.lost, commits: stopped.commits };
+
+function stage(db: Db, goal: number): Need {
+  const number = 1 + db.count("select count(*) from requests where kind = 'stage' and goal = ?", goal);
+  return {
+    id: `stage:${goal}:${number}`,
+    kind: 'stage',
+    goal,
+    stage: number,
+    later: laterOf(db, goal),
+    features: db.list('select id from features where of_goal = ? order by rowid', goal),
+    open: db.list(`select id from cards where own = 0 and ${UNFINISHED} order by ord, rowid`),
+  };
 }
 
 function plans(db: Db, asks: Asks): Need[] {
@@ -106,7 +127,7 @@ function toTry(db: Db, asks: Asks): Need[] {
   return [
     ...asks.prototypes.map((goal): Need => {
       const mine = others.filter(({ of_goal }) => of_goal === goal).map(({ id }) => id);
-      return { id: `prototype:${goal}`, kind: 'prototype', goal, features: mine };
+      return { id: `prototype:${goal}`, kind: 'prototype', goal, features: mine, later: laterOf(db, goal) };
     }),
     ...others
       .filter(({ of_goal }) => of_goal === null || !asks.prototypes.includes(of_goal))

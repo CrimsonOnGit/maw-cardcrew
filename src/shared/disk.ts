@@ -48,7 +48,7 @@ export async function emptied(place: string): Promise<string> {
 }
 
 /** The file holds the old text or the new one, whatever happens. */
-export async function writeWhole(file: string, text: string): Promise<void> {
+export async function writeWhole(file: string, text: string | Uint8Array): Promise<void> {
   const draft = `${file}.new`;
   await mkdir(path.dirname(file), { recursive: true });
   const handle = await open(draft, 'w');

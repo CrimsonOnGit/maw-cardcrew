@@ -4,6 +4,7 @@ import type { Db } from './db.ts';
 import type { Asks, Engine } from './engine.ts';
 import { limit, type Limit } from './limit.ts';
 import type { Stopped } from './line.ts';
+import { shownIdeas, whileAway, type ShownAway, type ShownIdea } from './meanwhile.ts';
 import { needs, type Need } from './needs.ts';
 import { names } from './story.ts';
 import type { SetUp } from './setup.ts';
@@ -19,6 +20,7 @@ import { HOUR } from './times.ts';
 
 export type { Need } from './needs.ts';
 export type { Seat, Word } from './seats.ts';
+export type { ShownAway, ShownIdea } from './meanwhile.ts';
 export type { ShownFeature } from './shown-features.ts';
 
 /** So many things that have happened are shown. */
@@ -83,6 +85,9 @@ export interface Picture {
   apps: string[];
   paused: boolean;
   alone: boolean;
+  /** What happened while the crew went on without the owner. null: nothing, or the owner has read it. */
+  away: ShownAway | null;
+  ideas: ShownIdea[];
   needs: Need[];
   limit: Limit;
   progress: Record<'cards' | 'features', { done: number; all: number }>;
@@ -101,7 +106,7 @@ export function picture({ engine, now, project, stopped, folder, setup, tryout, 
     { db } = engine,
     cards = shownCards(db, asks),
     features = shownFeatures(db, cards, tryout),
-    away = new Set(pcsAway(db, now));
+    gone = new Set(pcsAway(db, now));
   return {
     project,
     first: null,
@@ -111,6 +116,8 @@ export function picture({ engine, now, project, stopped, folder, setup, tryout, 
     apps: APPS,
     paused: !!db.number('paused'),
     alone: !!db.number('alone'),
+    away: whileAway(db),
+    ideas: shownIdeas(db),
     needs: needs(db, { asks, stopped, folder, packages }),
     limit: limit(db, asks, now),
     progress: {
@@ -122,7 +129,7 @@ export function picture({ engine, now, project, stopped, folder, setup, tryout, 
     chats: seats(db, now),
     pcs: db
       .all<{ id: string; name: string; seen: number }>('select id, name, seen from pcs where removed = 0 order by rowid')
-      .map(({ id, name, seen }) => ({ id, name, away: away.has(id), ago: Math.max(0, now - seen) })),
+      .map(({ id, name, seen }) => ({ id, name, away: gone.has(id), ago: Math.max(0, now - seen) })),
     cards,
     line: db
       .all<{ card: string; state: string }>("select card, state from line where state in ('waiting', 'built', 'green') order by id")
@@ -141,6 +148,8 @@ export const emptyPicture = (project: Picture['project']): Picture => ({
   apps: APPS,
   paused: false,
   alone: false,
+  away: null,
+  ideas: [],
   needs: [],
   limit: { text: '', useful: 0, here: 0 },
   progress: { cards: { done: 0, all: 0 }, features: { done: 0, all: 0 } },

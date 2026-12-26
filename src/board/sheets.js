@@ -1,18 +1,20 @@
 // What opens at the side: a card, the plan, a chat to add, and the forms.
+import { card } from './card.js';
 import { commands, shown } from './commands.js';
 import { h, show } from './dom.js';
 import { joining } from './joining.js';
 import { plan } from './plan.js';
+import { report } from './report.js';
 import { trying } from './trying.js';
-import { chatOf, colour, featureOf, named, stands, state } from './words.js';
 
 /**
  * @import { Shown } from './link.js'
+ * @import { Picture } from './report.js'
  * @typedef {{ kind: 'card', id: string } | { kind: 'feature', id: string } | { kind: 'request' } | { kind: 'change', id: number } | { kind: 'commands' } | { kind: 'plan', plan: number }
- *   | { kind: 'report', feature?: string }
+ *   | { kind: 'report', feature?: string, pictures?: Picture[] }
  *   | { kind: 'chat', role: 'crew' | 'planner', app: string, plan: string, fresh?: boolean, here: string[] }} Sheet here: the chats that were there when it opened.
  * @typedef {{ picture: Shown, press: (name: string, body?: object) => Promise<{ ok: boolean, text?: string }>, close: () => void }} Sending
- * @typedef {Sending & { copy: (text: string) => void, open: (sheet: Sheet) => void, data: Record<string, any> | null }} Around data: what was fetched for this sheet.
+ * @typedef {Sending & { copy: (text: string) => void, say: (words: string) => void, open: (sheet: Sheet) => void, data: Record<string, any> | null }} Around data: what was fetched for this sheet.
  */
 
 /** @param {string} label @param {string} name @param {boolean} [needed] */
@@ -81,101 +83,22 @@ function project(around) {
   );
 }
 
-/** @param {Around} around @param {string} chosen */
-const report = (around, chosen) =>
-  sheet(
-    'Report a problem',
-    h(
-      'form',
-      { class: 'in', 'data-key': 'report', onsubmit: sends(around, 'report', (fields) => Object.fromEntries(fields)) },
-      box('What happens?', 'happens'),
-      box('What should happen instead?', 'instead'),
-      box('Where in the code, if you know', 'where', false),
-      h(
-        'label',
-        null,
-        'Which feature?',
-        h(
-          'select',
-          { name: 'feature' },
-          h('option', { value: '' }, 'I don’t know'),
-          around.picture.features
-            .filter(({ state: at }) => ['test', 'try', 'works'].includes(at))
-            .map(({ id, title }) => h('option', { value: id, selected: id === chosen }, title)),
-        ),
-      ),
-      h('div', { class: 'acts' }, h('button', { class: 'btn go' }, 'Send')),
-    ),
-  );
-
-/** @param {Around} around @param {string} id */
-function card({ picture, press }, id) {
-  const one = picture.cards.find((entry) => entry.id === id);
-  if (!one) return sheet('This card is gone', h('div', { class: 'in' }, h('p', null, 'A newer plan has replaced it.')));
-  const { sign, words } = stands(picture, one),
-    feature = featureOf(picture, one.feature),
-    who = chatOf(picture, one.worker)?.name,
-    canDrop = one.state === 'ready' || one.state === 'stopped',
-    canTake = ['working', 'review', 'merging'].includes(one.state) && !one.own;
-  return [
-    h(
-      'header',
-      { 'data-f': colour(picture, one.feature) },
-      h('span', null, feature ? `${id}, part of ${feature.title}` : id),
-      h('h2', { id: 'sheet-title' }, one.title),
-      state(sign, words),
-      closer(),
-    ),
-    h(
-      'div',
-      { class: 'in' },
-      who &&
-        h(
-          'p',
-          null,
-          `${{ done: 'Made by', working: 'In work with' }[String(one.state)] ?? 'Last taken by'} `,
-          h('b', null, who),
-          one.try > 1 ? `, in the ${one.try}. try` : '',
-        ),
-      one.waits.length > 0 &&
-        h(
-          'section',
-          null,
-          h('h3', null, 'It waits for'),
-          h(
-            'ul',
-            { class: 'plain' },
-            one.waits.map((needed) => h('li', null, named(picture, needed))),
-          ),
-        ),
-      (canTake || canDrop) &&
-        h(
-          'div',
-          { class: 'acts' },
-          canTake && h('button', { type: 'button', class: 'btn', onclick: () => void press('take-back', { card: id, try: one.try }) }, 'Take back'),
-          canDrop && h('button', { type: 'button', class: 'btn', onclick: () => void press('drop', { card: id }) }, 'Drop'),
-        ),
-      canTake && h('p', { class: 'soft' }, '“Take back” frees the card for another chat. The work so far is kept.'),
-      canDrop && h('p', { class: 'soft' }, '“Drop” takes the card out of the plan.'),
-    ),
-  ];
-}
-
 /** @param {Sheet} what @param {Around} around */
 function drawn(what, around) {
-  if (what.kind === 'card') return card(around, what.id);
+  if (what.kind === 'card') return card(around, what.id, closer());
   if (what.kind === 'feature') return trying(around, what.id, closer());
   if (what.kind === 'request') return sheet('What do you want built?', requestForm(around));
   if (what.kind === 'change') return change(around, what.id);
   if (what.kind === 'commands') return project(around);
   if (what.kind === 'chat') return sheet(what.role === 'planner' ? 'Your planner' : 'Add a chat', joining(around, what));
   if (what.kind === 'plan') return sheet(around.data?.about.title ?? 'The plan', ...plan(around));
-  return report(around, what.feature ?? '');
+  return sheet('Report a problem', report(around, what));
 }
 
 /** What has to be fetched for it: the button to press, and with what. @param {Sheet} what @returns {[string, object] | null} */
 export function fetched(what) {
   if (what.kind === 'plan') return ['plan', { plan: what.plan }];
+  if (what.kind === 'card') return ['card', { card: what.id }];
   if (what.kind === 'chat') return ['code', { role: what.role, app: what.app, plan: what.plan, fresh: !!what.fresh }];
   return null;
 }
@@ -183,9 +106,9 @@ export function fetched(what) {
 /** @param {HTMLDialogElement} place @param {Sheet | null} what @param {Around} around */
 export function sheets(place, what, around) {
   if (!what) return place.open ? place.close() : undefined;
-  place.classList.toggle('wide', what.kind === 'plan' || what.kind === 'feature');
+  place.classList.toggle('wide', ['plan', 'feature', 'card'].includes(what.kind));
   show(place, ...drawn(what, around));
   if (place.open) return;
   place.showModal();
-  if (what.kind !== 'feature') place.querySelector('textarea')?.focus();
+  if (!['feature', 'card'].includes(what.kind)) place.querySelector('textarea')?.focus();
 }

@@ -11,12 +11,17 @@ import { approvePlan, bodyOf, waitingPlan } from './plans.ts';
 export function keepGoing(db: Db, on: boolean, now: number): Result {
   if (!!db.number('alone') === on) return { ok: true, note: 'repeat' };
   db.set('alone', on ? 1 : 0);
-  db.set(on ? 'alone_since' : 'alone_until', now);
-  if (on) db.set('alone_until', 0);
   db.event(now, on ? 'owner.away' : 'owner.back');
+  // A list that nobody has closed yet goes on.
+  if (on && !db.number('away_from')) db.set('away_from', lastEvent(db));
+  db.set('away_to', on ? 0 : lastEvent(db));
   settle(db, now);
   return { ok: true };
 }
+
+const lastEvent = (db: Db): number => db.count('select coalesce(max(seq), 0) from events');
+/** The owner has read what happened without them. */
+export const haveSeen = (db: Db): void => db.set('away_from', db.number('alone') ? lastEvent(db) : 0);
 
 /** Why a plan has to wait for the owner, even if the owner lets plans count by themselves. */
 export function whyItWaits(db: Db, plan: PlanRow): 'commands' | 'later' | null {

@@ -45,6 +45,7 @@ const SAY: Record<string, Say> = {
   'card.stopped': ({ card }) => `${card} was stopped. The planner looks at it.`,
   'card.replaced': ({ card, text }) => `${card} was replaced by ${text}.`,
   'card.dropped': ({ card }) => `${card} was dropped.`,
+  'later.gone': ({ text }) => `The planner took "${text}" off the list of what comes later.`,
   'feature.to_try': ({ text }) => `The feature "${text}" is ready for you to try.`,
   'feature.works': ({ text }) => `You said that the feature "${text}" works.`,
   'feature.broken': ({ text, chat: by }, chat) => `${by ? chat : 'You'} found that the feature "${text}" does not work.`,

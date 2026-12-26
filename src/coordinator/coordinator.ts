@@ -163,6 +163,8 @@ export class Coordinator {
     const watch = new Watch({ engine, vault, side: this.side, now, log });
     this.actions = ownerActions({
       engine,
+      vault,
+      state: settings.state,
       line: this.line,
       hand: this.hand,
       codes: this.codes,

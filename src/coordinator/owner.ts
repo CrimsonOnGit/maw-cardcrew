@@ -12,11 +12,14 @@ import { UNKNOWN, type CardRow, type Code, type Result } from './rows.ts';
 import { laterOf } from './rules/goals.ts';
 import { waitingPlan } from './rules/plans.ts';
 import { LIMITS } from './times.ts';
+import type { Vault } from '../shared/vault.ts';
+import { cardPage } from './card-page.ts';
+import { keepPictures } from './pictures.ts';
 import type { Tryout } from './tryout.ts';
 import type { Work } from './watch.ts';
 
 type Fields = Record<string, unknown>;
-type Refusal = Code | 'EMPTY' | 'UNREAD';
+type Refusal = Code | 'EMPTY' | 'UNREAD' | 'PICTURE';
 export type Done = { ok: true; id?: number; folder?: Folder; note?: string } | { ok: false; code: Refusal; text: string; problems?: string[] };
 export type Actions = Record<string, (body: Fields) => Done | object | Promise<Done>>;
 
@@ -28,6 +31,9 @@ export interface OwnerParts {
   setup: Setup;
   tryout: Tryout;
   packages: Packages;
+  vault: Vault;
+  /** The folder beside the project's store. */
+  state: string;
   /** The project folder, as the system writes it. */
   root: string;
   /** Seconds. */
@@ -76,20 +82,22 @@ export function ownerActions(parts: OwnerParts): Actions {
   ) as Actions;
 }
 
-function requests({ engine, now }: OwnerParts): Actions {
+function requests({ engine, state, now }: OwnerParts): Actions {
   const written = (body: Fields, work: (words: string) => Done): Done => (text(body.text) ? work(text(body.text)) : no('EMPTY'));
   return {
     request: (body) => written(body, (words) => ({ ok: true, id: engine.request(words, body.prototype !== false, now()) })),
     'request/change': (body) => written(body, (words) => said(engine.changeRequest(number(body.id), words, now()))),
     'request/drop': ({ id }) => said(engine.dropRequest(number(id), now())),
-    report: ({ happens, instead, where, feature }) => {
+    report: async ({ happens, instead, where, feature, pictures }) => {
       if (!text(happens) || !text(instead)) return no('EMPTY');
       const words = lines([
         ['What happens', happens],
         ['What should happen instead', instead],
         ['Where in the code it may be', where],
       ]);
-      return said(engine.report(words, [], text(feature), now()));
+      const kept = await keepPictures(state, pictures);
+      if (typeof kept === 'string') return { ok: false, code: 'PICTURE', text: kept };
+      return said(engine.report(words, kept, text(feature), now()));
     },
     feature: ({ feature, round, works, did, expected, happened }) => {
       const built = engine.db.one<FeatureRow>('select * from features where id = ?', text(feature));
@@ -139,8 +147,13 @@ function plans({ engine, hand, now }: OwnerParts): Actions {
 /** Is it still the hand-in that the owner has looked at? */
 const isNow = ({ db }: Engine, card: unknown, round: unknown): boolean => db.has('select 1 from cards where id = ? and try = ?', text(card), number(round));
 
-function cards({ engine, save, now }: OwnerParts): Actions {
+function cards({ engine, hand, vault, save, now }: OwnerParts): Actions {
   return {
+    /** Everything that the page of a card shows. */
+    card: async ({ card }) => {
+      const page = await cardPage(engine.db, vault, text(card), (id) => hand.newPackages(id));
+      return page ? { ok: true, ...page } : no('STALE');
+    },
     judge: ({ card, try: round, works, text: words }) => {
       if (!isNow(engine, card, round)) return no('STALE');
       if (works !== true && !text(words)) return no('EMPTY');
@@ -185,6 +198,10 @@ function crew({ engine, codes, save, now, root }: OwnerParts): Actions {
     },
     pause: ({ on }) => {
       engine.pause(on === true, now());
+      return { ok: true };
+    },
+    'away/seen': () => {
+      engine.seen(now());
       return { ok: true };
     },
     alone: ({ on }) => said(engine.keepGoing(on === true, now())),

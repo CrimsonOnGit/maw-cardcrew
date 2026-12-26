@@ -4,7 +4,7 @@ import { Db } from './db.ts';
 import type { Package } from './packages.ts';
 import { no, type Answer, type Behind, type JobRow, type LineRow, type Result, type Told } from './rows.ts';
 import { TIMES } from './times.ts';
-import { keepGoing, settle } from './rules/alone.ts';
+import { haveSeen, keepGoing, settle } from './rules/alone.ts';
 import { asks, type Asks } from './rules/asks.ts';
 import * as chats from './rules/chats.ts';
 import { ownerTried, tried } from './rules/features.ts';
@@ -307,6 +307,10 @@ export class Engine {
   }
   keepGoing(on: boolean, now: number): Result {
     return this.#do(now, (db) => keepGoing(db, on, now));
+  }
+  /** "Got it" below what happened while the owner was away. */
+  seen(now: number): void {
+    this.#do(now, haveSeen);
   }
   /** "Works" or "Doesn't work". */
   feature(id: string, works: boolean, text: string, now: number): Result {

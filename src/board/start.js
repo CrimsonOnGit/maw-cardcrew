@@ -4,7 +4,9 @@ import { firstVersion, requests, steps } from './begin.js';
 import { h, show } from './dom.js';
 import { newChat } from './joining.js';
 import { Link } from './link.js';
-import { away, needs } from './panels.js';
+import { ideas } from './ideas.js';
+import { away, meanwhile } from './meanwhile.js';
+import { needs } from './panels.js';
 import { fetched, sheets } from './sheets.js';
 import { clock } from './words.js';
 
@@ -24,6 +26,8 @@ const at = {
   /** The point that is unfolded. null: the first one. '': none. @type {string | null} */
   open: null,
   /** @type {Sheet | null} */ sheet: null,
+  /** How the card at the side stood when it was fetched. */
+  stood: '',
   /** What was fetched for it. @type {Record<string, any> | null} */ data: null,
   /** The first version is saved, and the crew is starting. */
   saved: false,
@@ -67,15 +71,29 @@ const copy = (text) =>
 function open(what) {
   at.sheet = what;
   at.data = null;
+  at.stood = standing();
   draw();
-  const wanted = what && fetched(what);
-  if (wanted)
-    void press(...wanted).then((answer) => {
-      if (at.sheet !== what) return;
-      if (!answer.ok) return open(null);
-      at.data = answer;
-      draw();
-    });
+  fetching();
+}
+/** Gets what the page at the side needs. */
+function fetching() {
+  const what = at.sheet,
+    wanted = what && fetched(what);
+  if (!wanted) return;
+  at.stood = standing();
+  void press(...wanted).then((answer) => {
+    if (at.sheet !== what) return;
+    // How a card stands is known without it.
+    if (!answer.ok) return what.kind === 'card' ? undefined : open(null);
+    at.data = answer;
+    draw();
+  });
+}
+/** Says when the card at the side has moved on, so that its page is fetched again. */
+function standing() {
+  const { sheet: what, picture } = at,
+    card = what?.kind === 'card' && picture?.cards.find(({ id }) => id === what.id);
+  return card ? `${card.state} ${card.try} ${card.place}` : '';
 }
 /** @param {'crew' | 'planner'} role */
 const join = (role) => at.picture && open(newChat(role, at.picture));
@@ -195,15 +213,16 @@ function draw() {
     h(
       'div',
       { class: 'sheet' },
-      h('aside', { class: 'side' }, needs(around, unfolded, unfold), away(around)),
+      h('aside', { class: 'side' }, needs(around, unfolded, unfold), away(around), ideas(around)),
       h(
         'main',
         { class: 'main', 'data-key': at.tab },
-        ...(at.tab === 'live' ? [steps(around), requests(around), live(picture, card, feature)] : [all(picture, card)]),
+        ...(at.tab === 'live' ? [meanwhile(around), steps(around), requests(around), live(picture, card, feature)] : [all(picture, card)]),
       ),
     ),
   );
-  sheets(sheet, at.sheet, { picture, press, copy, open, data: at.data, close: () => open(null) });
+  sheets(sheet, at.sheet, { picture, press, copy, say, open, data: at.data, close: () => open(null) });
+  if (at.stood !== standing()) fetching();
 }
 
 draw();

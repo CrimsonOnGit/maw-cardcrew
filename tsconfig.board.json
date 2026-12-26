@@ -5,6 +5,6 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["src/board", "test/page.test.ts", "test/first-steps.test.ts", "test/walk.test.ts", "test/trying.test.ts"],
+  "include": ["src/board", "test/page.test.ts", "test/first-steps.test.ts", "test/walk.test.ts", "test/trying.test.ts", "test/panels.test.ts"],
   "exclude": []
 }

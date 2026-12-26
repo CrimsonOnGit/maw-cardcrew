@@ -1,7 +1,7 @@
 // Making elements, and bringing what is on the page up to date without touching what has stayed the same. All text goes in as text.
 
 const DRAWN = new Set(['svg', 'g', 'path', 'circle', 'rect', 'use']);
-const HANDLERS = /** @type {const} */ (['onclick', 'onsubmit', 'onkeydown', 'onchange']);
+const HANDLERS = /** @type {const} */ (['onclick', 'onsubmit', 'onkeydown', 'onchange', 'onpaste']);
 
 /**
  * @typedef {Node | string | number | false | null | undefined} Part

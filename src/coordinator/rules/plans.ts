@@ -180,10 +180,14 @@ function answerIdeas(db: Db, plan: PlanBody, id: number): void {
 }
 
 /** Only a plan for a goal or for one of its stages changes what comes later. */
-function changeLater(db: Db, plan: PlanBody, about: string): void {
+function changeLater(db: Db, plan: PlanBody, about: string, now: number): void {
   const request = requestOf(db, about);
   if (request?.kind === 'goal') setLater(db, request.goal!, plan.later ?? []);
-  if (request?.kind === 'stage') setLater(db, request.goal!, plan.later ?? laterOf(db, request.goal!).slice(1));
+  if (request?.kind !== 'stage') return;
+  const before = laterOf(db, request.goal!).slice(1), // the first line is the one that this stage builds
+    after = plan.later ?? before;
+  setLater(db, request.goal!, after);
+  for (const line of before) if (!after.includes(line)) db.event(now, 'later.gone', '', '', line);
 }
 
 // ---- sending and answering ----
@@ -249,18 +253,20 @@ export function approvePlan(db: Db, now: number, byItself = false): Result {
     db.run("update plans set state = 'sent back', answer = ? where id = ?", problems.join('\n'), plan.id);
     return refused(problems);
   }
-  const waits = waitsAfter(db, body);
+  const waits = waitsAfter(db, body),
+    request = requestOf(db, plan.about),
+    stage = request?.kind === 'stage' ? laterOf(db, request.goal!)[0] : ''; // afterwards it does not stand on the list any more
   addNews(db, body, plan.about, plan.breakage, byItself);
   changeFeatures(db, body, plan.about);
   changeOldCards(db, body, waits, now);
-  changeLater(db, body, plan.about);
+  changeLater(db, body, plan.about, now);
   noteBase(db, body);
   answerIdeas(db, body, plan.id);
   for (const text of body.owner) db.run('insert into owner_list(plan, text) values(?, ?)', plan.id, text);
   if (plan.about.startsWith('request:')) db.run("update requests set state = 'planned' where id = ?", Number(plan.about.slice(8)));
   const asks = Object.values(body.proposes).some(Boolean);
   db.run("update plans set state = 'approved', alone = ?, commands = ? where id = ?", byItself ? 1 : 0, asks ? 'waiting' : '', plan.id);
-  db.event(now, byItself ? 'plan.counted' : 'plan.approved', '', plan.by, plan.about);
+  db.event(now, byItself ? 'plan.counted' : 'plan.approved', '', plan.by, `${plan.about} ${stage}`.trim());
   return { ok: true };
 }
 

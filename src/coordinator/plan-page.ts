@@ -112,7 +112,8 @@ export function planPage(db: Db, id: number): PlanPage | null {
   };
 }
 
-function aboutOf(db: Db, about: string, titles: Map<string, string>): PlanPage['about'] {
+/** stage: what a stage builds, if it does not stand on the list any more. */
+export function aboutOf(db: Db, about: string, titles: Map<string, string>, stage = ''): PlanPage['about'] {
   if (about === 'repair') return { title: 'Repair of the project itself', text: '' };
   if (about.startsWith('card:')) {
     const id = about.slice(5);
@@ -121,7 +122,7 @@ function aboutOf(db: Db, about: string, titles: Map<string, string>): PlanPage['
   const request = requestOf(db, about);
   if (!request) return { title: 'Plan', text: '' };
   const { kind, text, prototype, number, goal, feature } = request;
-  if (kind === 'stage') return { title: `Stage ${number}: ${laterOf(db, goal!)[0] ?? ''}`, text };
+  if (kind === 'stage') return { title: `Stage ${number}: ${stage || (laterOf(db, goal!)[0] ?? '')}`, text };
   if (kind === 'feature') return { title: `Repair: ${titles.get(feature) ?? feature}`, text };
   if (kind === 'report') return { title: 'Repair of what you reported', text };
   return { title: prototype ? 'Prototype' : 'New request', text };

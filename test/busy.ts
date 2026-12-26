@@ -41,8 +41,8 @@ export const NEEDS: Need[] = [
   { id: 'commands:1', kind: 'commands', plan: 1, wants: [{ name: 'check', old: '', new: 'node --test' }] },
   { id: 'click:C1', kind: 'click', card: 'C1' },
   { id: 'broken', kind: 'broken', output: `Error: ${LONG}\n  at one\n  at two`, note: null },
-  { id: 'line', kind: 'line', why: 'moved', text: '' },
-  { id: 'prototype:1', kind: 'prototype', goal: 1, features: ['entry'] },
+  { id: 'line', kind: 'line', why: 'moved', text: '', lost: false, commits: [{ sha: 'a1b2c3', author: 'Zoë', title: LONG, files: ['a.js'] }] },
+  { id: 'prototype:1', kind: 'prototype', goal: 1, features: ['entry'], later: ['Weights', LONG] },
   { id: 'try:units', kind: 'try', feature: 'units' },
   { id: 'again:C2', kind: 'again', card: 'C2', feature: '' },
   { id: 'again:entry', kind: 'again', card: '', feature: 'entry' },
@@ -55,13 +55,39 @@ export const NEEDS: Need[] = [
   { id: 'planner', kind: 'planner' },
   { id: 'chat', kind: 'chat' },
   { id: 'stronger', kind: 'stronger', cards: ['C2'] },
-  { id: 'stage:1', kind: 'stage', goal: 1, later: ['Weights', 'Colours'] },
+  { id: 'stage:1', kind: 'stage', goal: 1, stage: 2, features: ['entry'], open: ['C6', 'C7'], later: ['Weights', 'Colours'] },
   { id: 'slow:C1', kind: 'slow', card: 'C1', chat: 'maple' },
   { id: 'edits', kind: 'edits', files: [LONG] },
   { id: 'folder', kind: 'folder', by: 2, why: 'files', files: ['a.js'], text: '' },
   { id: 'packages', kind: 'packages', state: 'missing', output: '' },
   { id: 'list:1', kind: 'list', item: 1, text: 'Get a key for the weather.' },
   { id: 'ideas', kind: 'ideas', count: 3 },
+];
+
+export const NIGHT: Picture['away'] = {
+  plans: ['Stage 2: Weights', 'Repair: Type numbers'],
+  landed: [
+    { id: 'C10', title: 'Number field' },
+    { id: 'C11', title: LONG },
+  ],
+  faults: [
+    { feature: 'entry', title: 'Type numbers', by: 'cedar', repaired: true },
+    { feature: 'units', title: 'Choose units', by: 'birch', repaired: false },
+  ],
+  gone: ['Themes'],
+};
+const idea = (id: number, text: string, more: Partial<Picture['ideas'][number]> = {}): Picture['ideas'][number] => ({
+  ...{ id, text, state: 'open', answer: '', reason: '', cards: [], inPlan: false },
+  ...more,
+});
+export const IDEAS: Picture['ideas'] = [
+  idea(1, 'Dark mode', { answer: 'later', reason: 'It needs the colours first.' }),
+  idea(2, LONG, { inPlan: true }),
+  idea(3, 'Sounds'),
+  idea(4, 'Export as a table', { state: 'included', answer: 'included', cards: ['C6', 'C7'] }),
+  idea(5, 'Printing', { state: 'no', answer: 'no', reason: 'Nobody prints.' }),
+  idea(6, 'A tray icon', { state: 'crossed out', inPlan: true }),
+  idea(7, 'Volumes', { state: 'requested' }),
 ];
 
 export const quietPicture = (more: Partial<Picture> = {}): Picture => {
@@ -74,6 +100,9 @@ export const busyPicture = (more: Partial<Picture> = {}): Picture =>
     limit: { text: '5 of 6 chats are busy. One more would help.' } as Picture['limit'],
     progress: { cards: { done: 2, all: 12 }, features: { done: 1, all: 3 } },
     lastHour: 2,
+    alone: true,
+    away: NIGHT,
+    ideas: IDEAS,
     features: [
       feature('entry', 'Type numbers', { state: 'works', done: 2, all: 2, tried: { by: 'maple', text: 'It works.' } }),
       feature('units', 'Choose units', { done: 0, all: 5, tried: { by: 'maple', text: 'I chose km and got 5000 m.' } }),

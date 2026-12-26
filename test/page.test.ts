@@ -169,9 +169,12 @@ describe('the page', { concurrency: 4 }, () => {
         await page.keyboard.press('Enter');
         await page.getByRole('button', { name: 'Take back' }).click();
         await page.getByText('Not now, because of this.').waitFor();
-        deepEqual(stage.pressed, [['take-back', { card: 'C1', try: 1 }]]);
+        deepEqual(
+          stage.pressed.filter(([name]) => name !== 'card'),
+          [['take-back', { card: 'C1', try: 1 }]],
+        );
       },
-      { answer: { ok: false, text: 'Not now, because of this.' } },
+      { answer: (name) => (name === 'card' ? { ok: false } : { ok: false, text: 'Not now, because of this.' }) },
     ),
   );
 
