@@ -35,7 +35,7 @@ export function startCheck(db: Db, chat: string, card: string, round: number, sh
   const job = workOf(db, chat, card, round),
     row = cardOf(db, card);
   if (job) {
-    if (job.checking && job.sha === sha) return no('CHECKING');
+    if (job.checking === 1 && job.sha === sha) return no('CHECKING');
     db.run('update jobs set checking = 1, sha = ?, last_sign = ? where id = ?', sha, now, job.id);
     return { ok: true, note: row!.guarded ? 'ask' : job.checking ? 'replaced' : undefined };
   }
@@ -76,7 +76,7 @@ function tooLate(db: Db, card: string, round: number, chat: string, sha: string,
 /** Only the commit that the job waits for counts. A check that was replaced or stopped changes nothing. */
 function waitsFor(db: Db, chat: string, card: string, round: number, sha: string): JobRow | null {
   const job = workOf(db, chat, card, round);
-  return job?.checking && job.sha === sha ? job : null;
+  return job?.checking === 1 && job.sha === sha ? job : null;
 }
 
 function receive(db: Db, job: JobRow, note: string, click: boolean, now: number): void {
@@ -147,18 +147,42 @@ export function clicked(db: Db, id: string, end: 'passed' | 'failed' | 'refused'
   return { ok: true };
 }
 
+/** The chat wants to know whether its check passes. Nothing is handed in, and a hand-in that is being checked goes on. */
+export function startLook(db: Db, chat: string, card: string, round: number, sha: string): Result {
+  const job = workOf(db, chat, card, round);
+  if (!job) return no('STALE');
+  if (job.checking === 1) return no('CHECKING');
+  db.run('update jobs set checking = 2, sha = ? where id = ?', sha, job.id);
+  return { ok: true, note: job.checking ? 'replaced' : undefined };
+}
+/** It is over. The time that it took does not count against the chat. output: null if it passed. */
+export function endLook(db: Db, chat: string, card: string, round: number, sha: string, output: string | null, seconds: number, now: number): Result {
+  const job = workOf(db, chat, card, round);
+  if (job?.checking !== 2 || job.sha !== sha) return no('OLD');
+  db.run('update jobs set checking = 0, last_sign = min(?, last_sign + ?) where id = ?', now, seconds, job.id);
+  tell(db, chat, output === null ? { what: 'passed', card, try: round } : { what: 'failed', card, try: round, text: output });
+  return { ok: true };
+}
+/** Something that a chat is asked once: a plan with warnings, or a review folder that was changed. Is it the second time? */
+export function askedBefore(db: Db, chat: string, about: string): boolean {
+  const job = db.one<JobRow>('select * from jobs where chat = ?', chat);
+  if (!job || job.asked === about) return true;
+  db.run('update jobs set asked = ? where id = ?', about, job.id);
+  return false;
+}
+
 /** After a restart no check is running any more. */
 export function restarted(db: Db, now: number): void {
-  for (const job of db.all<JobRow>('select * from jobs where checking = 1')) again(db, job, now);
+  for (const job of db.all<JobRow>('select * from jobs where checking <> 0')) again(db, job, now);
 }
 function again(db: Db, job: JobRow, now: number): void {
-  tell(db, job.chat, { what: 'again', card: job.card, try: job.try });
+  tell(db, job.chat, { what: 'again', card: job.card, try: job.try, ...(job.checking === 2 ? { text: 'check' } : {}) });
   db.run('update jobs set checking = 0, last_sign = ? where id = ?', now, job.id);
 }
 /** The check could not run, and that is not the fault of the chat. It hands in again. */
 export function checkLost(db: Db, chat: string, card: string, round: number, sha: string, now: number): Result {
-  const job = waitsFor(db, chat, card, round, sha);
-  if (!job) return no('OLD');
+  const job = workOf(db, chat, card, round);
+  if (!job?.checking || job.sha !== sha) return no('OLD');
   again(db, job, now);
   return { ok: true };
 }

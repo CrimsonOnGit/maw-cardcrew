@@ -9,19 +9,24 @@ import { packagesAdded, type Package } from './packages.ts';
 import { no } from './rows.ts';
 import { Tester, type Parts, type Tested } from './tester.ts';
 
+/** Nothing of such a card runs before the owner has seen it. */
+const NOT_BEFORE_THE_CLICK = 'The check cannot run yet: the card brings new packages or a protected file, so your user looks at it first. Hand it in as it is.';
+
 export class HandIns {
   readonly #parts: Parts;
   readonly #tester: Tester;
   /** For each card the check that is under way. waits: does somebody still wait for it? */
   readonly #open = new Map<string, { stop: AbortController; waits: () => boolean; over: Promise<void> }>();
+  /** When a chat asked for its own check. If it asks again meanwhile, the first time counts. */
+  readonly #since = new Map<string, number>();
 
   constructor(parts: Parts) {
     this.#parts = parts;
     this.#tester = new Tester(parts);
   }
 
-  /** The answer says whether the hand-in counts. How its check ends, the chat hears with its next question. */
-  start(chat: string, card: string, round: number, sha: string, untouched: boolean): Result {
+  /** The answer says whether the hand-in counts. How its check ends, the chat hears with its next question. note: what the next chats should know. */
+  start(chat: string, card: string, round: number, sha: string, untouched: boolean, note = ''): Result {
     const { engine, now } = this.#parts,
       started = engine.startCheck(chat, card, round, sha, untouched, now());
     if (!started.ok || started.note === 'repeat') return started;
@@ -31,10 +36,31 @@ export class HandIns {
       card,
       waits,
       async (signal) => {
-        if (started.note === 'ask' || (await this.#toAllow(sha)).length) return void engine.needsClick(chat, card, round, sha, '', now());
+        if (started.note === 'ask' || (await this.#toAllow(sha)).length) return void engine.needsClick(chat, card, round, sha, note, now());
         const tested = await this.#test(card, round, sha, signal);
-        if (tested?.passed) engine.checkPassed(chat, card, round, sha, '', now());
+        if (tested?.passed) engine.checkPassed(chat, card, round, sha, note, now());
         else if (tested) engine.checkFailed(chat, card, round, sha, tested.output, now());
+      },
+      () => engine.checkLost(chat, card, round, sha, now()),
+    );
+    return started;
+  }
+
+  /** The check of the card on the files as they are now. Nothing is handed in. */
+  check(chat: string, card: string, round: number, sha: string): Result {
+    const { engine, now } = this.#parts,
+      started = engine.startLook(chat, card, round, sha, now());
+    if (!started.ok) return started;
+    if (started.note !== 'replaced') this.#since.set(chat, now());
+    const waits = (): boolean =>
+      engine.db.has("select 1 from jobs where chat = ? and card = ? and try = ? and kind = 'work' and checking = 2 and sha = ?", chat, card, round, sha);
+    this.#work(
+      card,
+      waits,
+      async (signal) => {
+        const allowed = !this.#card(card)!.guarded && !(await this.#toAllow(sha)).length,
+          tested = allowed ? await this.#test(card, round, sha, signal, 'check') : { passed: false, output: NOT_BEFORE_THE_CLICK };
+        if (tested) engine.endLook(chat, card, round, sha, tested.passed ? null : tested.output, now() - this.#since.get(chat)!, now());
       },
       () => engine.checkLost(chat, card, round, sha, now()),
     );
@@ -129,16 +155,16 @@ export class HandIns {
       ({ file, entry }) => !engine.db.has('select 1 from allowed_packages where file = ? and entry = ?', file, entry),
     );
   }
-  /** The reviewer uses the same folder, so it stays if the check passes. */
-  async #test(card: string, round: number, sha: string, signal: AbortSignal): Promise<Tested | null> {
+  /** The reviewer uses the same folder, so it stays if the check of a hand-in passes. */
+  async #test(card: string, round: number, sha: string, signal: AbortSignal, what: 'review' | 'check' = 'review'): Promise<Tested | null> {
     const check = this.#card(card)!.check_cmd,
-      dir = path.join(this.#parts.root, '.cardcrew', 'work', `${card}-${round}-review`);
+      dir = path.join(this.#parts.root, '.cardcrew', 'work', `${card}-${round}-${what}`);
     let tested: Tested | null = null;
     try {
       const checks = check && !isReviewOnly(check) ? [check] : [];
       return (tested = await this.#tester.test({ id: `${card} ${round}`, dir, sha, checks, proofs: [], signal }));
     } finally {
-      if (!tested?.passed) await deleted(dir).catch(() => {});
+      if (!tested?.passed || what === 'check') await deleted(dir).catch(() => {});
     }
   }
   /** One after the other for each card: a newer hand-in ends the older one and waits until its folder is free. */

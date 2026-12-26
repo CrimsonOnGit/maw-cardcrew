@@ -14,6 +14,18 @@ export async function closeOff(root: string, dir: string): Promise<void> {
 /** Is the package.json of this folder still the one that closeOff has put there? */
 export const isClosedOff = async (dir: string): Promise<boolean> => (await readFile(path.join(dir, 'package.json'), 'utf8').catch(() => '')) === CLOSED;
 
+/** Inside .git, so that nobody takes it for a file of the project. */
+const READY = path.join('.git', 'crew-ready');
+/** A folder in which a chat works is set up once: closed off, with its packages, and with links to its own ones. install: what has to happen in between. */
+export async function setUp(root: string, dir: string, install: () => Promise<void>): Promise<void> {
+  if (existsSync(path.join(dir, READY))) return;
+  await closeOff(root, dir);
+  await install();
+  await linkOwn(root, dir);
+  await noteReady(dir);
+}
+export const noteReady = (dir: string): Promise<void> => writeFile(path.join(dir, READY), '');
+
 interface Link {
   /** The name of the package. */
   name: string;

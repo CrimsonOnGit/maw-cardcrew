@@ -59,10 +59,10 @@ export async function layOut(root: string, program: Program, where: Where): Prom
   }
 }
 
-const HIDDEN = '# from MAW Cardcrew\n/.cardcrew/\n/node_modules/\n';
 /** What MAW Cardcrew puts into a card folder is hidden from the git of that folder. closed: also its package.json, which only closes the folder off. */
 export async function hideIn(dir: string, closed = false): Promise<void> {
   const file = path.join(dir, '.git', 'info', 'exclude'),
-    before = await readFile(file, 'utf8').catch(() => '');
-  if (!before.includes(HIDDEN)) await writeWhole(file, `${before && before.trimEnd() + '\n'}${HIDDEN}${closed ? '/package.json\n' : ''}`);
+    before = (await readFile(file, 'utf8').catch(() => '')).split('\n').filter(Boolean),
+    missing = ['/.cardcrew/', '/node_modules/', ...(closed ? ['/package.json'] : [])].filter((line) => !before.includes(line));
+  if (missing.length) await writeWhole(file, [...before, ...missing, ''].join('\n'));
 }

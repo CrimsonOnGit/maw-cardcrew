@@ -1,3 +1,4 @@
+import type { JobKind } from '../shared/open.ts';
 import type { CardState, Commands, IdeaAnswer, Joined } from '../shared/plan-types.ts';
 
 // The rows of the database, as far as the rules read them.
@@ -41,7 +42,7 @@ export interface CardRow {
   recut: number;
 }
 
-export type JobKind = 'work' | 'review' | 'plan' | 'test';
+export type { JobKind } from '../shared/open.ts';
 
 export interface JobRow {
   id: number;
@@ -53,7 +54,10 @@ export interface JobRow {
   try: number;
   since: number;
   last_sign: number;
+  /** 1: a hand-in is being checked. 2: the chat only wants to know whether its check passes. */
   checking: number;
+  /** Which file, plan or folder it was asked about once already. */
+  asked: string;
   sha: string;
   bad_checks: number;
   /** A file it asked for was refused. */
@@ -136,6 +140,8 @@ export interface LineRow {
 
 /** What the engine keeps of a plan until the owner has answered. */
 export type PlanBody = Pick<Joined, 'news' | 'more' | 'drop' | 'later' | 'owner' | 'guarded'> & {
+  /** The file as the planner sent it. */
+  file?: string;
   features: Joined['whole']['features'];
   proposes: Commands;
   ideas: IdeaAnswer[];
@@ -167,10 +173,11 @@ export const no = (code: Code): Refused => ({ ok: false, code });
 
 /** What a chat has not been told yet about something it did. It hears it once. */
 export interface Told {
-  what: 'in' | 'failed' | 'over' | 'click' | 'again' | 'late' | 'answered' | 'fine';
+  what: 'in' | 'failed' | 'over' | 'click' | 'again' | 'late' | 'answered' | 'fine' | 'passed';
   /** The card, or the feature for "answered". Empty for "fine": `main` works again, so its repair need not be planned. */
   card: string;
   try: number;
+  /** The output of a check. For "again": "check" if nothing was handed in. */
   text?: string;
 }
 

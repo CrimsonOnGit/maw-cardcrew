@@ -81,6 +81,21 @@ export class Engine {
   startCheck(chat: string, card: string, round: number, sha: string, untouched: boolean, now: number): Result {
     return this.#do(now, (db) => work.startCheck(db, chat, card, round, sha, untouched, now));
   }
+  startLook(chat: string, card: string, round: number, sha: string, now: number): Result {
+    return this.#do(now, (db) => work.startLook(db, chat, card, round, sha));
+  }
+  /** output: null if the check passed. */
+  endLook(chat: string, card: string, round: number, sha: string, output: string | null, seconds: number, now: number): Result {
+    return this.#do(now, (db) => work.endLook(db, chat, card, round, sha, output, seconds, now));
+  }
+  /** Was the chat asked about this once already? */
+  askedBefore(chat: string, about: string, now: number): boolean {
+    return this.#do(
+      now,
+      (db) => work.askedBefore(db, chat, about),
+      () => true,
+    );
+  }
   judge(chat: string, card: string, round: number, sha: string, verdict: 'approve' | 'changes', text: string, now: number): Result {
     return this.#do(now, (db) => judge(db, chat, card, round, sha, verdict === 'approve', text, now));
   }
@@ -94,9 +109,10 @@ export class Engine {
   planJob(chat: string): PlanJob | null {
     return planJob(this.db, chat);
   }
-  sendPlan(chat: string, joined: JoinedPlan, now: number): Result {
+  /** file: as the planner has written it. */
+  sendPlan(chat: string, joined: JoinedPlan, now: number, file = ''): Result {
     return this.#do(now, (db) => {
-      const result = plans.sendPlan(db, chat, joined, now);
+      const result = plans.sendPlan(db, chat, joined, file, now);
       if (!result.ok || result.note) return result;
       settle(db, now);
       return plans.waitingPlan(db) ? result : { ok: true, note: 'counts' };

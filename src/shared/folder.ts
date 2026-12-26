@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { lstat, rename, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { git, parts, withoutHooks, type How, type Said } from './git.ts';
+import { covers } from './paths.ts';
 import type { Changed, Vault } from './vault.ts';
 
 export type WhyBehind =
@@ -96,6 +97,16 @@ async function bring(vault: Vault, run: Run, root: string, branch: string, from:
 async function changedByOwner(run: Run): Promise<string[]> {
   const { out } = await run(['status', '--porcelain', '-z', '--no-renames', '--untracked-files=no', '--ignore-submodules=dirty']);
   return parts(out).map((entry) => entry.slice(3));
+}
+
+/** What has changed in the owner's folder of these files, new ones too. For a chat that has worked in the wrong place. */
+export async function changedIn(root: string, files: string[], more: string[] = []): Promise<string[]> {
+  const env = await withoutHooks(root),
+    before = Object.entries(OFF).flatMap(([name, value]) => ['-c', `${name}=${value}`]);
+  const { out } = await git(['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'], { cwd: root, owner: true, before, env });
+  return parts(out)
+    .map((entry) => entry.slice(3))
+    .filter((file) => covers(files, file, more));
 }
 
 /**

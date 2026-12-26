@@ -59,7 +59,7 @@ export function keepLate(db: Db, card: string, round: number, chat: string, sha:
 }
 
 /** What is being checked right now is on no other record yet. */
-export const handedIn = (job: JobRow | undefined): string | null => (job?.checking ? job.sha : null);
+export const handedIn = (job: JobRow | undefined): string | null => (job?.checking === 1 ? job.sha : null);
 
 /** The card is taken from whoever has it, with the work saved. saved: a newer commit of the chat's files, if there is one. */
 export function takeAway(db: Db, card: CardRow, saved: string | null, why: string, now: number): boolean {

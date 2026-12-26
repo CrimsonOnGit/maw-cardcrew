@@ -1,5 +1,5 @@
 // Tests one commit in a folder of its own: setup if the packages are not there, the check, and the proofs.
-import { closeOff, linkOwn, pythonPath } from '../shared/apart.ts';
+import { closeOff, linkOwn, noteReady, pythonPath } from '../shared/apart.ts';
 import { deleted } from '../shared/disk.ts';
 import { failed, proofOf } from '../shared/texts.ts';
 import type { Vault } from '../shared/vault.ts';
@@ -87,6 +87,7 @@ export class Tester {
       if (state.state !== 'passed') return no('Setup', setup, state, limit);
     }
     await linkOwn(root, dir);
+    await noteReady(dir);
     let check = '',
       bad: Tested | undefined;
     for (const command of checks) {

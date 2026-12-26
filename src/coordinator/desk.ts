@@ -1,20 +1,12 @@
 // Carries out the commands of chats. Each answer has a number, and the last one is kept until the chat has read it.
 import { setImmediate as breath } from 'node:timers/promises';
+import type { Given } from '../shared/open.ts';
 import { Turns } from '../shared/turns.ts';
 import type { Engine } from './engine.ts';
-import type { Answer, ChatRow, JobKind, Result, Told } from './rows.ts';
+import type { Answer, ChatRow, Result, Told } from './rows.ts';
 
-/** What the PC of a chat knows before a command is carried out: its folders and notes lie there. */
-export interface Given {
-  /** The job that the chat has in front of it. sha: the commit of a review. */
-  job?: { kind: JobKind; what: string; try: number; sha?: string };
-  /** Its files as a commit in the vault. null: nothing has changed. */
-  sha?: string | null;
-  /** What it has written into its note file. */
-  text?: string;
-  /** The file that it asks for. */
-  path?: string;
-}
+export type { Given } from '../shared/open.ts';
+
 export interface Side {
   before(command: string, chat: string): Promise<Given>;
   /** Prepares folders and notes for the job, before the chat reads the answer. */

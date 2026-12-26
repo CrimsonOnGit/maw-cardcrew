@@ -189,7 +189,7 @@ function changeLater(db: Db, plan: PlanBody, about: string): void {
 // ---- sending and answering ----
 
 /** The planner sends a plan. The owner answers it, or it counts by itself (see alone.ts). */
-export function sendPlan(db: Db, chat: string, joined: Joined, now: number): Result {
+export function sendPlan(db: Db, chat: string, joined: Joined, file: string, now: number): Result {
   const job = db.one<JobRow>("select * from jobs where chat = ? and kind = 'plan'", chat);
   if (!job) return no('STALE');
   if (waitingPlan(db)) return no('BUSY');
@@ -204,6 +204,7 @@ export function sendPlan(db: Db, chat: string, joined: Joined, now: number): Res
     guarded: joined.guarded,
     proposes: joined.proposes,
     ideas: joined.ideas,
+    file,
   };
   const isNote = joined.note && job.about === 'repair';
   if (!isNote) {
