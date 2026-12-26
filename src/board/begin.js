@@ -6,7 +6,7 @@ import { count } from './words.js';
 
 /**
  * @import { Shown } from './link.js'
- * @import { ShownFirst, ShownRequest } from '../coordinator/picture.ts'
+ * @import { ShownFirst } from '../coordinator/picture.ts'
  * @import { Part } from './dom.js'
  * @import { Sheet } from './sheets.js'
  * @typedef {{ picture: Shown, press: (name: string, body?: object) => Promise<{ ok: boolean, text?: string }>, open: (sheet: Sheet) => void, join: (role: 'crew' | 'planner') => void }} Around
@@ -131,43 +131,3 @@ export function steps(around) {
     ),
   );
 }
-
-const KIND = /** @type {Record<ShownRequest['kind'], string>} */ ({
-  goal: '',
-  stage: 'The next stage',
-  feature: 'What does not work',
-  report: 'What you reported',
-});
-
-/** What the owner has asked for, until a plan for it counts. @param {Around} around */
-export const requests = ({ picture: { requests: all }, press, open }) =>
-  all.length > 0 &&
-  h(
-    'section',
-    { class: 'asked', 'aria-label': 'What you asked for' },
-    h('h2', null, 'What you asked for'),
-    h(
-      'ul',
-      null,
-      all.map(({ id, kind, text, state, by }) =>
-        h(
-          'li',
-          { 'data-key': `request ${id}` },
-          KIND[kind] && h('b', null, KIND[kind]),
-          text && h('p', { class: 'words' }, text),
-          h(
-            'p',
-            { class: 'state', 'data-s': state === 'waiting' ? 'waiting' : state === 'writing' ? 'planning' : 'needs' },
-            sign(state === 'waiting' ? 'waiting' : 'planning'),
-            state === 'waiting' ? 'waits for a planner' : state === 'writing' ? `${by} is writing the plan` : 'its plan waits for your answer',
-          ),
-          h(
-            'div',
-            { class: 'acts' },
-            button('Change', () => open({ kind: 'change', id }), false),
-            state === 'waiting' && button('Drop it', () => void press('request/drop', { id }), false),
-          ),
-        ),
-      ),
-    ),
-  );

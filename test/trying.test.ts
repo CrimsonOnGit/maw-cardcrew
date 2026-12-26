@@ -115,7 +115,9 @@ describe('trying a feature on the page', { concurrency: 4 }, () => {
       equal(await page.locator('dialog').getByText('Doesn’t work').count(), 0);
       deepEqual(await shown(page), ['Open it', 'Show in folder'], 'it can still be opened');
       await page.locator('dialog .verdict').getByRole('button', { name: 'Report a problem' }).click();
-      equal(await page.getByLabel('Which feature?').inputValue(), 'app');
+      await page.getByLabel('What is wrong with “Convert lengths”?').fill('It hangs.');
+      await page.locator('dialog').getByRole('button', { name: 'Send' }).click();
+      await stage.sent([['report', { text: 'It hangs.', feature: 'app', pictures: [] }]]);
     }),
   );
 

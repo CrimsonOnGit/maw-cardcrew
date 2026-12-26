@@ -146,7 +146,10 @@ test('a review shows the whole change behind a bar, and ends with the two comman
   ok(text.startsWith('REVIEW for birch: card C09, Wire the command line (made by maple)\n\nGoal: Make'));
   match(text, /\nLook and test there\. Changes you make in it are thrown away\.\nTo run something there: \.\/\.cardcrew\/crew run birch-77aa 'the command'\n/);
   match(text, /\nThe whole change of this card:\n\| \+a\n\| \+b\n\nThe card's own check has already passed, so look for what it misses/);
-  match(text, /It already holds these lines:\nLine 1, what I ran and what I saw: \nLine 2, what I ran and what I saw: \nProblems I found: \n/);
+  match(
+    text,
+    /It already holds these lines:\nLine 1, what I ran and what I saw: \nLine 2, what I ran and what I saw: \nWrong, but not because of this card: \nProblems I found: \n/,
+  );
   ok(
     text.endsWith(`If every line is true and you found no bug:  ./.cardcrew/crew approve birch-77aa
 If a line is not true or you found a bug:    ./.cardcrew/crew changes birch-77aa

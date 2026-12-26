@@ -45,9 +45,12 @@ test('a broken project and a stopped merge line', () => {
   w.e.next('A', 1);
   w.e.next('P', 1);
   w.e.mainBroken('two tests are red', 1);
+  equal(look(w, 2).broken!.output, 'two tests are red');
+  equal(kinds(w, 2), '', 'the planner looks at it, so nobody has to do anything');
+  w.send('repair', [], 2, { note: true, owner: ['Get a key.'] });
   equal(need(w, 2, 'broken').output, 'two tests are red');
   equal(need(w, 2, 'line', { stopped: { why: 'git', text: 'no space' } }).text, 'no space');
-  equal(kinds(w, 2, { stopped: { why: 'moved', main: 'x', lost: false, commits: [] } }), 'broken line');
+  equal(kinds(w, 2, { stopped: { why: 'moved', main: 'x', lost: false, commits: [] } }), 'broken line list');
 });
 
 test('a chat with a job that gives no sign for ten minutes: the owner looks at it, unless its PC is away', () => {
@@ -194,9 +197,9 @@ test('the order is the one in which it matters, and every entry has a name of it
   w.e.strayEdits(['z.ts'], 6);
   w.e.mainBroken('red', 6);
   w.send('', [planned('b1', ['b.ts'])], 7);
-  equal(kinds(w, 8, { folder: { state: 'behind', by: 1 } }), 'plan broken try edits folder');
+  equal(kinds(w, 8, { folder: { state: 'behind', by: 1 } }), 'plan try edits folder');
   const ids = (now: number): string[] => look(w, now).needs.map(({ id }) => id);
-  equal(new Set(ids(8)).size, 4);
+  equal(new Set(ids(8)).size, 3);
   deepEqual(ids(9), ids(8));
 });
 

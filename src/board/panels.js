@@ -32,12 +32,22 @@ const where = (pc, picture) => (pc ? `on ${picture.pcs.find(({ id }) => id === p
 
 /** @type {{ [K in Need['kind']]: (need: Extract<Need, { kind: K }>, around: Around) => Panel }} */
 const PANELS = {
-  plan: ({ plan, changes }, { open }) => ({
-    icon: 'planning',
-    title: 'A plan waits for your answer',
-    body: [p('Your planner has written a plan.'), changes.length > 0 && p('It changes what is finished already: ', h('b', null, changes.join(', ')), '.')],
-    acts: [button('Read the plan', () => open({ kind: 'plan', plan }), true)],
-  }),
+  plan: ({ plan, about, changes }, { open }) => {
+    const repair = about === 'repair';
+    return {
+      icon: repair ? 'wrench' : 'planning',
+      title: repair ? 'A repair needs your yes' : 'A plan waits for your answer',
+      body: [
+        p(
+          repair
+            ? 'Your planner has found out why the project’s own check fails. The repair goes first, and the crew goes on after it.'
+            : 'Your planner has written a plan.',
+        ),
+        changes.length > 0 && p('It changes what is finished already: ', h('b', null, changes.join(', ')), '.'),
+      ],
+      acts: [button('Read the plan', () => open({ kind: 'plan', plan }), true)],
+    };
+  },
   commands: ({ plan, wants }, { press }) => ({
     icon: 'box',
     title: 'The plan wants new commands',
@@ -50,18 +60,18 @@ const PANELS = {
     body: [p(named(picture, card), ' brings new packages or changes a protected file. Nothing of it runs before your yes.')],
     acts: [button('Look at it', () => open({ kind: 'card', id: card }), true)],
   }),
-  broken: ({ output: text, note }, { press }) => ({
-    icon: 'needs',
-    title: 'The project’s own check fails',
+  broken: ({ output: text }, { press }) => ({
+    icon: 'wrench',
+    title: 'Only you can repair this',
     body: [
-      p(note ? 'Your planner says that only you can repair this. See “On your list”.' : 'Your planner gets the repair. Nothing else goes on until then.'),
-      output(text),
+      p('The project’s own check fails, and your planner says that the cause lies outside the project. What you have to do stands under “On your list”.'),
+      h('details', null, h('summary', null, 'What the check says'), output(text)),
     ],
-    acts: [button('Test again', () => press('test-main'), true), ...(note ? [button('Done', () => press('note-done'))] : [])],
+    acts: [button('It is repaired', () => press('note-done'), true)],
   }),
   line: ({ why, text, lost, commits }, { press }) => ({
     icon: 'needs',
-    title: 'Finished cards cannot join the project',
+    title: 'Finished cards cannot be added to your project',
     body:
       why === 'git'
         ? [p('Git did not work, twice in a row:'), output(text)]
@@ -249,12 +259,15 @@ const PANELS = {
   }),
   ideas: ({ count: n }, { picture, press }) => ({
     icon: 'ready',
-    title: n === 1 ? '1 idea is not planned yet' : `${n} ideas are not planned yet`,
+    title: n === 1 ? 'You saved something for later' : `You saved ${n} things for later`,
     body: [p('Nothing else is left to plan.')],
     acts: [
       button(
         n === 1 ? 'Plan it now' : 'Plan them now',
-        () => press('idea/plan', { ids: picture.ideas.filter(({ state }) => state === 'open').map(({ id }) => id) }),
+        () =>
+          press('idea/plan', {
+            ids: picture.wishes.filter(({ kind, state }) => kind === 'later' && ['saved', 'later', 'answer'].includes(state)).map(({ id }) => id),
+          }),
         true,
       ),
     ],

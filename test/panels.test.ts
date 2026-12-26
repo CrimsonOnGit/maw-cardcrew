@@ -5,7 +5,7 @@ import type { Page } from 'playwright-core';
 import type { CardPage } from '../src/coordinator/card-page.ts';
 import type { Need, Picture } from '../src/coordinator/picture.ts';
 import { cutOff, endBrowser, withStage } from './browser.ts';
-import { busyPicture, card, chat, feature, IDEAS, LONG, NEEDS, NIGHT, quietPicture } from './busy.ts';
+import { busyPicture, card, chat, LONG, NEEDS, NIGHT, quietPicture, WISHES } from './busy.ts';
 
 after(endBrowser);
 
@@ -33,11 +33,14 @@ const PAGE: CardPage = {
 /** What the page only reads. */
 const READS = ['card', 'code'];
 
+/** The guide to the first result is over. */
+const CREW = { cards: [card('C1', 'One', '')], chats: [chat('aspen', 'waiting', { role: 'planner' }), chat('maple', 'waiting')] };
+
 describe('what needs the owner', { concurrency: 4 }, () => {
   /** Each point with its buttons, and what they send. */
   const POINTS: [Need['kind'], [button: string, name: string, body: object][]][] = [
     ['commands', [['Allow', 'accept', { plan: 1 }], ['Send back', 'refuse', { plan: 1 }]]], // prettier-ignore
-    ['broken', [['Test again', 'test-main', {}]]],
+    ['broken', [['It is repaired', 'note-done', {}]]], // prettier-ignore
     ['line', [['Take them over', 'line/adopt', {}], ['Put main back', 'line/restore', {}]]], // prettier-ignore
     ['folder', [['Try again', 'folder', {}]]],
     ['packages', [['Install the new packages', 'folder/setup', {}]]],
@@ -46,7 +49,7 @@ describe('what needs the owner', { concurrency: 4 }, () => {
     ['silent', [['Out of hours: give its job to others', 'chat/out', { chat: 'maple' }]]],
     ['ideas', [['Plan them now', 'idea/plan', { ids: [1, 2, 3] }]]],
     ['prototype', [['Go on without trying', 'stage', { goal: 1, text: '' }], ['That is enough', 'later/end', { goal: 1 }], ['Take “Weights” off the list', 'later/drop', { goal: 1, line: 0, text: 'Weights' }]]], // prettier-ignore
-    ['stage', [['Take “Colours” off the list', 'later/drop', { goal: 1, line: 1, text: 'Colours' }], ['That is enough', 'later/end', { goal: 1 }]]], // prettier-ignore
+    ['stage', [['Take “Colours” off the list', 'later/drop', { goal: 1, line: 1, text: 'Colours' }], ['Leave “Sounds” out', 'idea/drop', { id: 3 }], ['That is enough', 'later/end', { goal: 1 }]]], // prettier-ignore
   ];
   for (const [kind, buttons] of POINTS)
     test(
@@ -91,13 +94,23 @@ describe('what needs the owner', { concurrency: 4 }, () => {
   );
 
   test(
-    'a repair that only the owner can do',
+    'a repair that the crew does by itself needs nobody, and its plan is one point and not two',
     withStage(
-      () => only('broken', { needs: [{ id: 'broken', kind: 'broken', output: 'no key', note: 1 }] }),
+      () =>
+        quietPicture({
+          ...CREW,
+          broken: { output: 'no key', step: 'answer', cards: [] },
+          needs: [{ id: 'plan:1', kind: 'plan', plan: 1, about: 'repair', changes: [] }],
+        }),
       async (stage, page) => {
-        match(await call(page).innerText(), /only you can repair this[^]*no key/);
-        await press(page, 'Done');
-        await stage.sent([['note-done', {}]]);
+        match(await call(page).innerText(), /A repair needs your yes[^]*Read the plan/);
+        const now = page.locator('.now-line');
+        match(await now.innerText(), /The crew is repairing something[^]*Your yes to the plan/);
+        equal(await now.locator('li[aria-current=step]').innerText(), 'Your yes to the plan');
+        await now.getByText('Details').click();
+        await now.getByText('no key').waitFor();
+        await now.getByRole('button', { name: 'Test again' }).click();
+        await stage.sent([['test-main', {}]]);
       },
     ),
   );
@@ -107,7 +120,10 @@ describe('what needs the owner', { concurrency: 4 }, () => {
     withStage(
       () => only('stage'),
       async (stage, page) => {
-        match(await call(page).innerText(), /Stage 2 is nearly built[^]*Type numbers[^]*Works[^]*C6 Dark look[^]*Weights/);
+        match(
+          await call(page).innerText(),
+          /Stage 2 is nearly built[^]*Type numbers[^]*Works[^]*C6 Dark look[^]*Weights[^]*What you saved for it[^]*Dark mode[^]*Sounds/,
+        );
         await call(page).getByLabel('What should change first?').fill('Bigger letters.');
         await stage.redraw(page);
         await press(page, 'Plan the next stage');
@@ -256,43 +272,74 @@ describe('a card at the side', { concurrency: 4 }, () => {
 
 describe('beside the crew', { concurrency: 4 }, () => {
   test(
-    'ideas are written one after the other, crossed out, planned and opened again',
+    'one box for everything: broken, to be built, or for later',
     withStage(
-      () => quietPicture({ ideas: IDEAS }),
+      () => quietPicture({ ...CREW, nextStage: 2 }),
       async (stage, page) => {
-        const box = page.getByRole('region', { name: 'Ideas' }),
-          line = box.getByLabel('Your idea');
-        await line.fill('Bigger letters');
-        await line.press('Enter');
-        await page.waitForFunction(() => document.querySelector<HTMLInputElement>('.ideas input')!.value === '');
-        await page.keyboard.type('Smaller ones');
-        await page.keyboard.press('Enter');
-        match(await box.innerText(), /Dark mode\s+Later: It needs the colours first\./);
-        match(await box.innerText(), /To keep it out, send the plan back/);
-        await box.getByRole('button', { name: 'Cross out “Dark mode”' }).click();
-        await box.getByRole('button', { name: 'Plan it now' }).last().click();
-        await box.getByText('Answered (4)').click();
-        match(await box.innerText(), /Not planned\. Nobody prints\.[^]*Planned: C6, C7/);
-        await box.locator('li', { hasText: 'Printing' }).getByRole('button', { name: 'Open again' }).click();
+        const box = page.getByRole('region', { name: 'Tell the crew' }),
+          line = box.getByLabel('Your message'),
+          send = async (words: string, button: string): Promise<void> => {
+            await line.fill(words);
+            await box.getByRole('button', { name: button }).click();
+            await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('.tell textarea')!.value === '');
+          };
+        await box.getByRole('button', { name: 'Build this' }).click();
+        await send('It is blue', 'Something is broken');
+        await send('A clear button', 'Build this');
+        await send('Sounds', 'Save for stage 2');
         await stage.sent([
-          ['idea/add', { text: 'Bigger letters' }],
-          ['idea/add', { text: 'Smaller ones' }],
-          ['idea/drop', { id: 1 }],
-          ['idea/plan', { ids: [3] }],
-          ['idea/open', { id: 5 }],
+          ['report', { text: 'It is blue', pictures: [] }],
+          ['request', { text: 'A clear button', pictures: [], prototype: false }],
+          ['idea/add', { text: 'Sounds' }],
         ]);
+        stage.show({ nextStage: null });
+        await box.getByRole('button', { name: 'Save for stage 2' }).waitFor({ state: 'detached' });
       },
     ),
   );
   test(
-    'an idea that was refused comes back into the line',
+    'what became of each message, and what can still be done with it',
     withStage(
-      () => quietPicture(),
+      () => quietPicture({ ...CREW, nextStage: 2, wishes: WISHES, requests: [{ id: 8, kind: 'goal', text: 'A clear button', state: 'waiting', by: '' }] }),
+      async (stage, page) => {
+        const box = page.getByRole('region', { name: 'Tell the crew' }),
+          one = (text: string) => box.locator('li', { hasText: text });
+        await box.getByText('Older (4)').click();
+        for (const [text, words] of [
+          ['The sum is wrong', /with 2 pictures\s+Comes first\. aspen plans the repair\s+Change$/],
+          ['A clear button', /Comes next\. Waits for a planner\s+Change\s*Drop it$/],
+          ['Dark mode', /Saved for later\. It needs the colours first\.\s+Plan it now/],
+          ['Sounds', /Saved for stage 2/],
+          ['Export as a table', /Is being built: C6, C7$/],
+          ['Printing', /Not planned\. Nobody prints\.\s+Open it again$/],
+          ['A tray icon', /You crossed it out/],
+          ['It hangs', /Repaired with C9$/],
+        ] as const)
+          match((await one(text).innerText()).trim(), words);
+        await box.getByRole('button', { name: 'Cross out “Dark mode”' }).click();
+        await one('Sounds').getByRole('button', { name: 'Plan it now' }).click();
+        await one('Printing').getByRole('button', { name: 'Open it again' }).click();
+        await one('A clear button').getByRole('button', { name: 'Drop it' }).click();
+        await stage.sent([
+          ['idea/drop', { id: 1 }],
+          ['idea/plan', { ids: [3] }],
+          ['idea/open', { id: 5 }],
+          ['request/drop', { id: 8 }],
+        ]);
+        await one('A clear button').getByRole('button', { name: 'Change' }).click();
+        equal(await page.locator('dialog').getByLabel('Your request').inputValue(), 'A clear button');
+      },
+    ),
+  );
+  test(
+    'a message that was refused is not lost',
+    withStage(
+      () => quietPicture(CREW),
       async (_, page) => {
-        await page.getByLabel('Your idea').fill('Too long');
-        await page.keyboard.press('Enter');
+        await page.getByLabel('Your message').fill('Too long');
+        await page.getByRole('button', { name: 'Build this' }).click();
         await page.getByText('Not like this.').waitFor();
-        equal(await page.getByLabel('Your idea').inputValue(), 'Too long');
+        equal(await page.getByLabel('Your message').inputValue(), 'Too long');
       },
       { answer: { ok: false, text: 'Not like this.' } },
     ),
@@ -345,33 +392,32 @@ describe('beside the crew', { concurrency: 4 }, () => {
   test(
     'a problem with pictures, chosen and pasted',
     withStage(
-      () => quietPicture({ features: [feature('entry', 'Type numbers')], cards: [card('C1', 'One', 'entry')] }),
+      () => quietPicture({ ...CREW, nextStage: 2 }),
       async (stage, page) => {
-        await page.getByRole('button', { name: 'Report a problem' }).click();
-        await page.getByLabel('What happens?').fill('It is blue.');
-        const field = page.locator('dialog input[type=file]'),
+        const box = page.locator('.tell');
+        await box.getByLabel('Your message').fill('It is blue.');
+        const field = box.locator('input[type=file]'),
           png = { name: 'blue.png', mimeType: 'image/png', buffer: Buffer.from('one') };
         await field.setInputFiles([png]);
-        await page.locator('dialog').getByText('blue.png').waitFor();
+        await box.getByText('blue.png').waitFor();
         await field.setInputFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }]);
         await page.getByText('That is no picture').waitFor();
         await page.evaluate(() => {
           const data = new DataTransfer();
           data.items.add(new File(['two'], 'pasted.png', { type: 'image/png' }));
-          document.querySelector('dialog textarea')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+          document.querySelector('.tell textarea')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
         });
-        await page.locator('dialog').getByText('pasted.png').waitFor();
+        await box.getByText('pasted.png').waitFor();
         await field.setInputFiles([png, png]);
         await page.getByText('Three pictures at most.').waitFor();
-        await page.locator('dialog').getByRole('button', { name: 'Take “blue.png” away' }).click();
-        equal(await page.getByLabel('What happens?').inputValue(), 'It is blue.', 'what was written stays');
-        await page.getByLabel('What should happen instead?').fill('Green.');
-        match(await page.locator('dialog').innerText(), /Every chat and its AI provider can see this picture/);
-        await page.locator('dialog').getByRole('button', { name: 'Send' }).click();
-        await page.locator('dialog[open]').waitFor({ state: 'detached' });
-        await stage.sent([
-          ['report', { happens: 'It is blue.', instead: 'Green.', where: '', feature: '', pictures: [Buffer.from('two').toString('base64')] }],
-        ]);
+        await box.getByRole('button', { name: 'Take “blue.png” away' }).click();
+        equal(await box.getByLabel('Your message').inputValue(), 'It is blue.', 'what was written stays');
+        match(await box.innerText(), /Every chat and its AI provider can see it/);
+        await box.getByRole('button', { name: 'Save for stage 2' }).click();
+        await page.getByText('What you save for later keeps no pictures').waitFor();
+        await box.getByRole('button', { name: 'Something is broken' }).click();
+        await box.getByText('pasted.png').waitFor({ state: 'detached' });
+        await stage.sent([['report', { text: 'It is blue.', pictures: [Buffer.from('two').toString('base64')] }]]);
       },
     ),
   );
@@ -385,7 +431,7 @@ for (const width of [380, 1400])
       async (stage, page) => {
         await call(page).waitFor();
         await page.evaluate(() => ['--text', '--head'].forEach((name) => document.documentElement.style.setProperty(name, 'Verdana, "DejaVu Sans"')));
-        await page.getByText('Answered (4)').click();
+        await page.getByText('Older (4)').click();
         deepEqual(await cutOff(page), []);
         stage.show({ needs: [{ id: 'click:C5', kind: 'click', card: 'C5' }] });
         await press(page, 'Look at it');

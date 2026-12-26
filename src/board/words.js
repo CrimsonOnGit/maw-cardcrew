@@ -35,7 +35,7 @@ export const named = (picture, id) => h('b', null, `${id} ${cardOf(picture, id)?
 
 /** Each part of the project has a colour of its own, as long as there are enough. Cards without one share a colour. */
 const COLOURS = 10;
-/** @param {Shown} picture @param {string} module */
+/** @param {{ modules: string[] }} picture @param {string} module */
 export function colour({ modules }, module) {
   const n = modules.indexOf(module);
   return n < 0 ? 'none' : String(n % COLOURS);

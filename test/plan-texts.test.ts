@@ -21,6 +21,7 @@ const bare: PlanScene = {
   long: [],
   ids: [],
   modules: [],
+  elsewhere: [],
 };
 const full: PlanScene = {
   ...bare,
@@ -29,7 +30,7 @@ const full: PlanScene = {
   long: ['src/main.ts (2185 lines)'],
   ids: ['C01', 'C04'],
 };
-const goal: PlanAbout = { kind: 'goal', goal: 'A converter.\nFor units.', prototype: true };
+const goal: PlanAbout = { kind: 'goal', goal: 'A converter.\nFor units.', prototype: true, pictures: [] };
 const stage: PlanAbout = {
   kind: 'stage',
   first: true,
@@ -64,6 +65,15 @@ test('a goal: a prototype first, unless the owner wants none', () => {
   match(
     planText(ME, { ...goal, prototype: false }, bare, b),
     /\nYour user wants no prototype\. Plan the whole goal, at most about 40 cards\. If it is bigger, /,
+  );
+});
+
+test('pictures of a goal, and what reviewers have seen elsewhere', () => {
+  const text = planText(ME, { ...goal, pictures: ['a.png'] }, { ...bare, elsewhere: [{ card: 'C02', who: 'maple', text: 'The clock is wrong.' }] }, b);
+  match(text, /\n {2}\| For units\.\nPictures: \.cardcrew\/pictures\/a\.png\n/);
+  match(
+    text,
+    /\n\nReviewers saw this, and it belonged to no card of theirs\. If it is still wrong, let a card repair it\.\n {2}\| C02 \(maple\): The clock is wrong\.\n/,
   );
 });
 

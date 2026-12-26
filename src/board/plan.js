@@ -1,6 +1,6 @@
 // The plan, before it counts: what it is for, what it builds, what it touches, and the two answers.
 import { h } from './dom.js';
-import { count } from './words.js';
+import { colour, count } from './words.js';
 
 /**
  * @import { PlanPage } from '../coordinator/plan-page.ts'
@@ -49,10 +49,13 @@ const card = ({ id, title, feature, goal, why, replaces, change, rely, after, li
   );
 
 /** @param {Around} around */
-export function plan({ data, press, close }) {
+export function plan({ picture, data, press, close }) {
   if (!data) return [h('div', { class: 'in' }, h('p', { class: 'soft' }, 'One moment.'))];
   const page = /** @type {PlanPage} */ (data),
-    { cards, wanted, later, gone, ideas } = page;
+    { cards, wanted, later, gone, ideas } = page,
+    modules = [...new Set(cards.map(({ module }) => module))].sort((a, b) => Number(!a) - Number(!b)),
+    // The colours that they will have on the map.
+    all = { modules: [...new Set([...picture.modules, ...modules])].filter(Boolean) };
   /** @param {string} name @param {object} [more] */
   const answer = async (name, more) => {
     if ((await press(name, { plan: page.plan, ...more })).ok) close();
@@ -93,7 +96,7 @@ export function plan({ data, press, close }) {
       part('Protected files that it changes', page.approvals.length, list(page.approvals)),
       part('Only you can do this', page.owner.length, list(page.owner), h('p', { class: 'soft' }, 'After your yes it stands under “Needs you”.')),
       part(
-        'Your ideas',
+        'What you saved for later',
         ideas.length,
         list(
           ideas.map(({ text, answer: what, cards: of, why }) => [
@@ -136,7 +139,18 @@ export function plan({ data, press, close }) {
           ),
         ),
       ),
-      part('The cards', cards.length, h('div', { class: 'cards' }, cards.map(card))),
+      part(
+        'The cards',
+        cards.length,
+        ...modules.map((module) =>
+          h(
+            'div',
+            { class: 'cards', 'data-f': colour(all, module) },
+            modules.length > 1 && h('h4', null, h('i', { class: 'dot' }), module || 'The rest'),
+            cards.filter((one) => one.module === module).map(card),
+          ),
+        ),
+      ),
       part('Every command that it runs', page.commands.length, h('pre', { tabindex: 0 }, page.commands.join('\n'))),
     ),
     h(

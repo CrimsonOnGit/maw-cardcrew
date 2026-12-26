@@ -4,7 +4,7 @@ import type { Db } from './db.ts';
 import type { Engine } from './engine.ts';
 import { limit, type Limit } from './limit.ts';
 import type { Stopped } from './line.ts';
-import { shownIdeas, whileAway, type ShownAway, type ShownIdea } from './meanwhile.ts';
+import { whileAway, type ShownAway } from './meanwhile.ts';
 import { needs, type Need } from './needs.ts';
 import { names } from './story.ts';
 import type { SetUp } from './setup.ts';
@@ -77,10 +77,8 @@ export interface Picture {
   alone: boolean;
   /** What happened while the crew went on without the owner. null: nothing, or the owner has read it. */
   away: ShownAway | null;
-  ideas: ShownIdea[];
   needs: Need[];
   limit: Limit;
-  progress: Record<'cards' | 'features', { done: number; all: number }>;
   features: ShownFeature[];
   chats: Seat[];
   pcs: { id: string; name: string; away: boolean; ago: number }[];
@@ -115,13 +113,8 @@ export function picture({ engine, now, project, stopped, folder, setup, tryout, 
     paused: !!db.number('paused'),
     alone: !!db.number('alone'),
     away: whileAway(db),
-    ideas: shownIdeas(db),
     needs: needs(db, { asks, stopped, folder, packages }),
     limit: limit(db, asks, now),
-    progress: {
-      cards: { done: cards.filter(({ state }) => state === 'done').length, all: cards.length },
-      features: { done: features.filter(({ state }) => state === 'works').length, all: features.length },
-    },
     features,
     chats: seats(db, now),
     pcs: db
@@ -151,10 +144,8 @@ export const emptyPicture = (project: Picture['project']): Picture => ({
   paused: false,
   alone: false,
   away: null,
-  ideas: [],
   needs: [],
   limit: { text: '', useful: 0, here: 0 },
-  progress: { cards: { done: 0, all: 0 }, features: { done: 0, all: 0 } },
   features: [],
   chats: [],
   pcs: [],

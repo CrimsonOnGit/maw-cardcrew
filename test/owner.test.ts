@@ -143,19 +143,19 @@ describe('the buttons of the page', { concurrency: 4 }, () => {
     'a report, with a feature and without',
     withSite(async (site) => {
       built(site);
-      equal((await press(site, 'report', { happens: 'It is slow.' })).code, 'EMPTY', 'what should happen is needed too');
-      equal((await press(site, 'report', { happens: 'It is slow.', instead: 'Fast.', where: 'lib/a.js' })).ok, true);
-      equal((await press(site, 'report', { happens: 'Wrong sum.', instead: 'The right one.', feature: 'entry' })).ok, true);
+      equal((await press(site, 'report', { text: ' ' })).code, 'EMPTY');
+      equal((await press(site, 'report', { text: 'It is slow.' })).ok, true);
+      equal((await press(site, 'report', { text: 'Wrong sum.', feature: 'entry' })).ok, true);
       deepEqual(
         db(site)
           .all<{ kind: string; text: string }>('select kind, text from requests order by id')
           .map(({ kind, text }) => [kind, text]),
         [
-          ['report', 'What happens: It is slow.\nWhat should happen instead: Fast.\nWhere in the code it may be: lib/a.js'],
-          ['feature', 'What happens: Wrong sum.\nWhat should happen instead: The right one.'],
+          ['report', 'It is slow.'],
+          ['feature', 'Wrong sum.'],
         ],
       );
-      equal((await press(site, 'report', { happens: 'a', instead: 'b', feature: 'no such one' })).code, 'NOT_OPEN');
+      equal((await press(site, 'report', { text: 'a', feature: 'no such one' })).code, 'NOT_OPEN');
     }),
   );
 
@@ -181,7 +181,11 @@ describe('the buttons of the page', { concurrency: 4 }, () => {
     withSite(async (site) => {
       equal((await press(site, 'idea/add', { text: 'Dark mode' })).ok, true);
       equal((await press(site, 'idea/add', { text: 'Sounds' })).ok, true);
-      deepEqual(await press(site, 'idea/add', { text: 'x'.repeat(501) }), { ok: false, code: 'TOO_MANY', text: 'An idea can have 500 letters at most.' });
+      deepEqual(await press(site, 'idea/add', { text: 'x'.repeat(501) }), {
+        ok: false,
+        code: 'TOO_MANY',
+        text: 'What you save for later can have 500 letters at most.',
+      });
       equal((await press(site, 'idea/drop', { id: 1 })).ok, true);
       equal((await press(site, 'idea/open', { id: 1 })).ok, true);
       equal((await press(site, 'idea/plan', { ids: [1, 2] })).ok, true);

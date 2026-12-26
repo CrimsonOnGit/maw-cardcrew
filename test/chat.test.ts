@@ -58,7 +58,10 @@ describe('chats and their command', { concurrency: 4, timeout: (SECONDS + 180) *
       const review = await birch.say('next');
       match(review, new RegExp(`^REVIEW for ${birch.short}: card C1, Card C1 \\(made by ${maple.short}\\)\n`));
       match(review, /\n\| \+exports\.run = \(\) => \{\};\n/);
-      equal(await birch.noteFile(), 'Line 1, what I ran and what I saw: \nLine 2, what I ran and what I saw: \nProblems I found: ');
+      equal(
+        await birch.noteFile(),
+        'Line 1, what I ran and what I saw: \nLine 2, what I ran and what I saw: \nWrong, but not because of this card: \nProblems I found: ',
+      );
       const empty = await birch.say('approve');
       match(empty, new RegExp(`^Not approved\\. \\.cardcrew/notes/${birch.short}\\.md is still empty\\.\n\nREVIEW for `));
       await birch.note('Line 1: I ran it, it prints ok 1\nLine 2: \nProblems I found: ');

@@ -1,6 +1,8 @@
 // Collects what a planning job says.
 import type { Open } from '../../shared/open.ts';
 import type { Card } from '../../shared/plan-types.ts';
+import type { Db } from '../db.ts';
+import { elsewhereIn } from '../notes.ts';
 import { planFileFor } from '../example-plan.ts';
 import type { CardRow, FeatureRow, PlanBody, PlanRow } from '../rows.ts';
 import { UNFINISHED } from '../rules/cards.ts';
@@ -11,6 +13,7 @@ import { nameOf, type Held, type Scene } from './scene.ts';
 import { notesOf, triesOf } from './cards.ts';
 
 const NOTES = 12,
+  ELSEWHERE = 8,
   LONG_FILES = 20;
 const STATES: Record<string, string> = { ready: 'not started', stopped: 'stopped' };
 
@@ -46,6 +49,7 @@ export async function planningOf(scene: Scene, held: Held, writes: string): Prom
     long: [],
     ids: cards.map(({ id }) => id),
     modules: [...new Set(cards.map(({ module }) => module))].filter(Boolean),
+    elsewhere: elsewhereOf(db),
   };
   const long = [...(await sight.long(await vault.main()))].sort((a, b) => b[1] - a[1]).slice(0, LONG_FILES);
   around.long = long.map(([file, lines]) => {
@@ -54,6 +58,16 @@ export async function planningOf(scene: Scene, held: Held, writes: string): Prom
   });
   const file = (again && (JSON.parse(last.body) as PlanBody).file) || planFileFor(later);
   return { about, scene: around, open: { n: held.n, kind: 'plan', about: held.what, file, pictures } };
+}
+
+/** What reviewers have written since the last plan that counts, the newest first. */
+function elsewhereOf(db: Db): PlanScene['elsewhere'] {
+  const since = db.count("select max(at) from plans where state = 'approved'");
+  return db
+    .all<{ card: string; chat: string; text: string }>('select card, chat, text from reviews where at >= ? order by n desc', since)
+    .map(({ card, chat, text }) => ({ card, who: nameOf(db, chat), text: elsewhereIn(text) }))
+    .filter(({ text }) => text)
+    .slice(0, ELSEWHERE);
 }
 
 /** later: what the plan file lists at the beginning. null: it starts empty. */
@@ -67,7 +81,7 @@ function aboutOf({ db }: Scene, { what }: Held): { about: PlanAbout; later: stri
   const request = requestOf(db, what)!,
     { kind, text } = request,
     pictures = JSON.parse(request.pictures) as string[];
-  if (kind === 'goal') return { about: { kind, goal: text, prototype: !!request.prototype }, later: [], pictures };
+  if (kind === 'goal') return { about: { kind, goal: text, prototype: !!request.prototype, pictures }, later: [], pictures };
   if (kind === 'report') return { about: { kind, text, pictures }, later: null, pictures };
   if (kind === 'feature') {
     const { id, title } = db.one<FeatureRow>('select * from features where id = ?', request.feature)!;

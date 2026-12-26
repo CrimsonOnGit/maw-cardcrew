@@ -139,7 +139,7 @@ export function card(around, id, closer) {
   return [
     h(
       'header',
-      { 'data-f': colour(picture, one.feature) },
+      { 'data-f': colour(picture, one.module) },
       h('span', null, feature ? `${id}, part of ${feature.title}` : id),
       h('h2', { id: 'sheet-title' }, one.title),
       state(sign, words),

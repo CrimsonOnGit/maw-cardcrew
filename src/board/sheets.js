@@ -9,10 +9,10 @@ import { trying } from './trying.js';
 
 /**
  * @import { Shown } from './link.js'
- * @import { Picture } from './report.js'
- * @typedef {{ kind: 'card', id: string } | { kind: 'feature', id: string } | { kind: 'request' } | { kind: 'change', id: number } | { kind: 'commands' } | { kind: 'plan', plan: number }
- *   | { kind: 'report', feature?: string, pictures?: Picture[] }
- *   | { kind: 'chat', role: 'crew' | 'planner', app: string, plan: string, fresh?: boolean, here: string[] }} Sheet here: the chats that were there when it opened.
+ * @import { Picture } from './pictures.js'
+ * @typedef {{ kind: 'card', id: string } | { kind: 'feature', id: string } | { kind: 'change', id: number } | { kind: 'commands' } | { kind: 'plan', plan: number }
+ *   | { kind: 'report', feature: string, pictures?: Picture[] }
+ *   | { kind: 'chat', role: 'crew' | 'planner', app: string, plan: string, here: string[] }} Sheet here: the chats that were there when it opened.
  * @typedef {{ picture: Shown, press: (name: string, body?: object) => Promise<{ ok: boolean, text?: string }>, close: () => void }} Sending
  * @typedef {Sending & { copy: (text: string) => void, say: (words: string) => void, open: (sheet: Sheet) => void, data: Record<string, any> | null }} Around data: what was fetched for this sheet.
  */
@@ -55,7 +55,10 @@ export const requestForm = (around) =>
 function change(around, id) {
   const one = around.picture.requests.find((request) => request.id === id);
   if (!one)
-    return sheet('This request is answered', h('div', { class: 'in' }, h('p', null, 'Its plan counts already, or it was dropped. Write a new request.')));
+    return sheet(
+      'This request is answered',
+      h('div', { class: 'in' }, h('p', null, 'Its plan counts already, or it was dropped. Write a new one under “Tell the crew”.')),
+    );
   return sheet(
     'Change your request',
     h(
@@ -87,7 +90,6 @@ function project(around) {
 function drawn(what, around) {
   if (what.kind === 'card') return card(around, what.id, closer());
   if (what.kind === 'feature') return trying(around, what.id, closer());
-  if (what.kind === 'request') return sheet('What do you want built?', requestForm(around));
   if (what.kind === 'change') return change(around, what.id);
   if (what.kind === 'commands') return project(around);
   if (what.kind === 'chat') return sheet(what.role === 'planner' ? 'Your planner' : 'Add a chat', joining(around, what));
@@ -99,7 +101,7 @@ function drawn(what, around) {
 export function fetched(what) {
   if (what.kind === 'plan') return ['plan', { plan: what.plan }];
   if (what.kind === 'card') return ['card', { card: what.id }];
-  if (what.kind === 'chat') return ['code', { role: what.role, app: what.app, plan: what.plan, fresh: !!what.fresh }];
+  if (what.kind === 'chat') return ['code', { role: what.role, app: what.app, plan: what.plan }];
   return null;
 }
 

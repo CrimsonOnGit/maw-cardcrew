@@ -47,7 +47,7 @@ export interface OwnerParts {
 const CHANGED = 'This has changed in the meantime. The page now shows how it stands.';
 const WORDS: Partial<Record<Refusal, string>> = {
   EMPTY: 'Please write something first.',
-  TOO_MANY: `An idea can have ${LIMITS.ideaLength} letters at most.`,
+  TOO_MANY: `What you save for later can have ${LIMITS.ideaLength} letters at most.`,
   NEEDED: 'The plan needs this card, so it cannot be dropped alone. Write a new request instead.',
   LANDING: 'This card is being tested for the project right now, so it is too late.',
   PROBLEMS: 'The plan no longer fits to what was built meanwhile. It went back to the planner.',
@@ -85,19 +85,20 @@ export function ownerActions(parts: OwnerParts): Actions {
 function requests({ engine, state, now }: OwnerParts): Actions {
   const written = (body: Fields, work: (words: string) => Done): Done => (text(body.text) ? work(text(body.text)) : no('EMPTY'));
   return {
-    request: (body) => written(body, (words) => ({ ok: true, id: engine.request(words, body.prototype !== false, now()) })),
+    request: async ({ text: words, prototype, pictures }) => {
+      if (!text(words)) return no('EMPTY');
+      const kept = await keepPictures(state, pictures);
+      return typeof kept === 'string'
+        ? { ok: false, code: 'PICTURE', text: kept }
+        : { ok: true, id: engine.request(text(words), prototype !== false, now(), kept) };
+    },
     'request/change': (body) => written(body, (words) => said(engine.changeRequest(number(body.id), words, now()))),
     'request/drop': ({ id }) => said(engine.dropRequest(number(id), now())),
-    report: async ({ happens, instead, where, feature, pictures }) => {
-      if (!text(happens) || !text(instead)) return no('EMPTY');
-      const words = lines([
-        ['What happens', happens],
-        ['What should happen instead', instead],
-        ['Where in the code it may be', where],
-      ]);
+    report: async ({ text: words, feature, pictures }) => {
+      if (!text(words)) return no('EMPTY');
       const kept = await keepPictures(state, pictures);
       if (typeof kept === 'string') return { ok: false, code: 'PICTURE', text: kept };
-      return said(engine.report(words, kept, text(feature), now()));
+      return said(engine.report(text(words), kept, text(feature), now()));
     },
     feature: ({ feature, round, works, did, expected, happened }) => {
       const built = engine.db.one<FeatureRow>('select * from features where id = ?', text(feature));

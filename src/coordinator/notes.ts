@@ -11,16 +11,25 @@ export function verdictIn(note: string, lines: number): { missing: number[]; pro
   const text = clean(note),
     missing: number[] = [];
   for (let n = 1; n <= lines; n++) {
-    const found = new RegExp(`(?:^|\\n)[^\\S\\n]*\\**Line ${n}\\b[^:\\n]*:([\\s\\S]*?)(?=\\n\\s*\\**(?:Line \\d+|Problems I found)|$)`, 'i').exec(text);
+    const found = new RegExp(
+      `(?:^|\\n)[^\\S\\n]*\\**Line ${n}\\b[^:\\n]*:([\\s\\S]*?)(?=\\n\\s*\\**(?:Line \\d+|Wrong, but not|Problems I found)|$)`,
+      'i',
+    ).exec(text);
     if ((found?.[1] ?? '').trim().length < ENOUGH) missing.push(n);
   }
   return { missing, problems: (/Problems I found[^:\n]*:([\s\S]*)$/i.exec(text)?.[1] ?? '').trim() };
 }
 
+/** What a reviewer has seen that belongs to another card. '' if there is nothing. */
+export function elsewhereIn(note: string): string {
+  const found = (/Wrong, but not because of this card[^:\n]*:([\s\S]*?)(?=\n\s*\**(?:Line \d+|Problems I found)|$)/i.exec(clean(note))?.[1] ?? '').trim();
+  return found.length < ENOUGH || /^(?:none|nothing|no|n\/a)\b.{0,12}$/i.test(found) ? '' : found.slice(0, NOTE).toWellFormed();
+}
+
 /** '' if there is none. The empty lines of a form are none. */
 export function reasonIn(note: string): string {
   const text = clean(note)
-    .replace(/^[^\S\n]*(?:Line \d+[^:\n]*:[^\S\n]*$|Line \d+, what I ran and what I saw:|Problems I found:)/gm, '')
+    .replace(/^[^\S\n]*(?:Line \d+[^:\n]*:[^\S\n]*$|Line \d+, what I ran and what I saw:|Wrong, but not because of this card:|Problems I found:)/gm, '')
     .trim();
   return text.length < ENOUGH ? '' : text;
 }

@@ -12,10 +12,16 @@ export const requestOf = (db: Db, about: string): RequestRow | undefined =>
 export const breakage = (db: Db): number => (db.number('broken') ? db.number('breakages') : 0);
 
 /** Something new. The same words sent again while they are open count once. */
-export function addGoal(db: Db, text: string, prototype: boolean, now: number): number {
+export function addGoal(db: Db, text: string, prototype: boolean, pictures: string[], now: number): number {
   const same = db.one<RequestRow>("select * from requests where kind = 'goal' and state = 'open' and text = ?", text);
   if (same) return same.id;
-  const id = db.add("insert into requests(kind, prototype, text, at) values('goal', ?, ?, ?)", prototype ? 1 : 0, text, now);
+  const id = db.add(
+    "insert into requests(kind, prototype, text, pictures, at) values('goal', ?, ?, ?, ?)",
+    prototype ? 1 : 0,
+    text,
+    JSON.stringify(pictures),
+    now,
+  );
   db.run('update requests set goal = id where id = ?', id);
   db.event(now, 'goal.new', '', '', text);
   return id;
@@ -157,7 +163,7 @@ export const openIdea = (db: Db, id: number): Result => moveIdea(db, id, "'inclu
 export function planIdeas(db: Db, ids: number[], now: number): Result {
   const ideas = ids.map((id) => db.one<{ id: number; text: string }>("select id, text from ideas where id = ? and state = 'open'", id));
   if (!ideas.length || ideas.some((idea) => !idea)) return no('NOT_OPEN');
-  addGoal(db, ideas.map((idea) => idea!.text).join('\n'), false, now);
+  addGoal(db, ideas.map((idea) => idea!.text).join('\n'), false, [], now);
   for (const id of ids) moveIdea(db, id, "'open'", 'requested');
   return { ok: true };
 }

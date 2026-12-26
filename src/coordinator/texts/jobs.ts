@@ -146,7 +146,11 @@ If the next chats must know something (a name, a format, a surprise), write it i
 
 /** The lines that a reviewer fills in. */
 export const form = (lines: number): string =>
-  [...Array.from({ length: lines }, (_, n) => `Line ${n + 1}, what I ran and what I saw: `), 'Problems I found: '].join('\n');
+  [
+    ...Array.from({ length: lines }, (_, n) => `Line ${n + 1}, what I ran and what I saw: `),
+    'Wrong, but not because of this card: ',
+    'Problems I found: ',
+  ].join('\n');
 
 export function review(me: string, card: ReviewCard, others: Others): string {
   const { id, dir, proof, author, diff, cut, added, long } = card;
@@ -166,7 +170,7 @@ The whole change of this card:
 ${barOnly(diff.trimEnd())}${cut ? `\n... (cut; the rest is in ${dir}.diff)` : ''}${added.length ? `\nIt got these files later, because it asked for them: ${names(added)}` : ''}${long.map(({ path, lines }) => `\nThis card made ${path} longer than 500 lines (${lines}). That alone is no reason to send it back.`).join('')}
 
 The card's own check has already passed, so look for what it misses: wrong results, missing cases, tests that prove nothing, a change that was not carried through to every place that needs it.${card.bug ? '\nCheck that the cause of the bug is gone and not only what one sees, and that the new test would fail without the repair.' : ''}
-Test every "done when" line yourself. Then fill in your note file ${noteFile(me)}. It already holds these lines:
+Test every "done when" line yourself. If something else in the project is wrong, for example a test that fails without this card too, write it down as well: your planner hears of it. Then fill in your note file ${noteFile(me)}. It already holds these lines:
 ${form(card.done_when.length)}
 
 If every line is true and you found no bug:  ${run('approve', me)}

@@ -13,6 +13,9 @@
   --ink: #f0f4fb;
   --soft: #adb9ce;
   --act: #2b63de;
+  --act-more: #3a71ea;
+  --act-repair: #7b2f33;
+  --act-repair-more: #913a3f;
 
   /* only for what needs the owner */
   --call: #ffc93f;
@@ -201,10 +204,31 @@ body.offline .crew .face * { animation: none; }
 .call form { margin-top: 12px; }
 .call textarea { background: var(--call-field); border-color: var(--call-edge); color: var(--call-ink); }
 .call label small { color: inherit; }
-.ideas form { display: flex; gap: 8px; margin: 12px 0 6px; }
-.ideas form input { margin: 0; min-width: 0; }
-.ideas .btn { flex: none; }
-.ideas summary { color: var(--soft); margin-top: 8px; }
+
+/* ---- tell the crew ---- */
+.tell { padding: 18px; border-radius: var(--round-large); background: var(--panel); }
+.tell textarea { min-height: 84px; margin-top: 12px; }
+.pic { display: inline-flex; gap: 7px; align-items: center; cursor: pointer; }
+.pic input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
+.pic:focus-within { outline: 3px solid #fff; outline-offset: 2px; border-radius: 4px; }
+.tell .two { display: grid; gap: 8px; margin: 8px 0 4px; }
+.tell .two .btn { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; padding: 10px 14px; color: #fff; }
+.tell .two .btn .i { font-size: 18px; }
+.tell .two small { grid-column: 2; font-weight: 400; font-size: var(--size-small); }
+.tell .broken { background: var(--act-repair); }
+.tell .broken:hover { background: var(--act-repair-more); }
+.tell .build { background: var(--act); }
+.tell .build:hover { background: var(--act-more); }
+.told-list { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rail); }
+.told-list li + li { border-top: 1px solid var(--band); }
+.told-list li > span > .state { display: flex; font-size: var(--size-small); }
+.told-list .link { display: inline-block; margin-right: 14px; }
+.told-list summary { color: var(--soft); margin-top: 8px; }
+.now-line details { grid-column: 1 / -1; }
+.now-line summary { color: var(--soft); font-weight: 400; }
+.now-line details p { margin: 10px 0 8px; }
+.now-line details .btn { min-height: 38px; padding: 7px 15px; font-size: var(--size); }
+
 .warns { margin-top: 8px; color: var(--call); }
 
 /* ---- what happened without the owner ---- */
@@ -337,6 +361,7 @@ dialog.wide { width: min(860px, 100vw); }
 .plan th { text-align: left; font-weight: 400; color: var(--soft); }
 .plan :is(th, td) { padding: 7px 10px 7px 0; vertical-align: top; border-bottom: 1px solid var(--rail); }
 .plan :is(th, td):nth-child(2), .plan :is(th, td):nth-child(3) { white-space: nowrap; }
+.plan h4 { display: flex; gap: 9px; align-items: center; margin-top: 10px; }
 .plan details { padding: 10px 14px; border-radius: var(--round-card); background: var(--band); }
 .plan details + details { margin-top: 6px; }
 .plan details > p { margin-top: 7px; }
@@ -345,10 +370,6 @@ dialog.wide { width: min(860px, 100vw); }
 .answer { padding: 20px 26px 30px; display: grid; gap: 14px; background: var(--band); }
 dialog .acts { margin-top: 0; }
 
-/* The field itself would only say that no file is chosen. */
-label.btn { width: fit-content; display: flex; align-items: center; margin: 8px 0; cursor: pointer; }
-label.btn input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
-label.btn:focus-within { outline: 3px solid #fff; outline-offset: 2px; }
 
 /* ---- one card in full ---- */
 .goal { font-size: var(--size-feature); }
@@ -411,7 +432,7 @@ dialog section > p { margin-top: 6px; }
   .side { display: contents; }
   .main { grid-column: 1; grid-row: auto; order: 2; }
   .needs-you { order: 1; }
-  :is(.away, .ideas) { order: 3; }
+  :is(.away, .tell) { order: 3; }
 }
 @media (max-width: 700px) {
   :root { --gap: 14px; --face: 46px; }

@@ -7,6 +7,7 @@ import { ask } from './ask.ts';
 import { CHECK, fine } from './crew.ts';
 import { look, need } from './look.ts';
 import { withSite, type Site } from './site.ts';
+import { shownIdeas } from '../src/coordinator/meanwhile.ts';
 import { feature, fresh, planned, type World } from './world.ts';
 
 /** C goes through the steps of the feature. */
@@ -21,11 +22,11 @@ const press = async (site: Site, name: string, body: object = {}): Promise<any> 
   return said.body;
 };
 
-test('every idea stands in the picture with what became of it', () => {
+test('what became of every idea', () => {
   const w = fresh('A');
   for (const text of ['Dark mode', 'Sounds', 'Printing', 'A tray icon']) w.e.idea(text, 1);
   const shown = (): string[] =>
-    look(w, 2).ideas.map(({ id, state, answer, reason, cards, inPlan }) => [id, state, answer, reason, cards.join('+'), inPlan].join('/'));
+    shownIdeas(w.e.db).map(({ id, state, answer, reason, cards, inPlan }) => [id, state, answer, reason, cards.join('+'), inPlan].join('/'));
   deepEqual(shown(), ['1/open////false', '2/open////false', '3/open////false', '4/open////false']);
   const answers = {
     ideas: [
@@ -177,7 +178,7 @@ describe('one card in full', { concurrency: 4 }, () => {
 
 describe('pictures of a problem', { concurrency: 4 }, () => {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
-    words = { happens: 'It is blue.', instead: 'Green.' },
+    words = { text: 'It is blue.' },
     data = (content: Buffer): string => content.toString('base64');
   const kept = async (site: Site): Promise<string[]> => readdir(path.join(site.state, 'pictures')).catch(() => []);
   test(
@@ -196,6 +197,10 @@ describe('pictures of a problem', { concurrency: 4 }, () => {
       // They stay out of the project and out of what the page shows.
       const everywhere = await readdir(site.p.root, { recursive: true }),
         picture = JSON.stringify((await ask(site.c.port, '/o/picture', { key: site.c.keys.owner })).body);
+      // Something new may come with pictures too.
+      equal((await press(site, 'request', { text: 'Like this', pictures: [data(PNG)] })).ok, true);
+      const [like] = JSON.parse(site.c.engine.db.one<{ pictures: string }>("select pictures from requests where kind = 'goal'")!.pictures) as string[];
+      ok((await kept(site)).includes(like!));
       for (const name of names) ok(!everywhere.some((file) => file.endsWith(name)) && !picture.includes(name), name);
     }),
   );

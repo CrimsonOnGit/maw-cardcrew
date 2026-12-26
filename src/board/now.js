@@ -29,5 +29,14 @@ export function now({ picture, press, open }) {
           ),
         ),
       ),
+    path !== undefined &&
+      h(
+        'details',
+        { 'data-key': 'check says' },
+        h('summary', null, 'Details'),
+        h('pre', { tabindex: 0 }, picture.broken?.output.trim() || '(it printed nothing)'),
+        h('p', null, 'Only if you have fixed something yourself: '),
+        h('button', { type: 'button', class: 'btn', onclick: () => void press('test-main') }, 'Test again'),
+      ),
   );
 }

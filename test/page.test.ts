@@ -67,30 +67,23 @@ describe('the page', { concurrency: 4 }, () => {
     'a request is written with the keyboard alone, while the crew goes on',
     withSite(
       async (site: Site) => {
+        site.card('C1', ['a.js']);
+        await site.join();
         await site.c.showPage();
         await withPage(asked.pop()!, async (page) => {
-          await page.getByRole('button', { name: 'New request' }).focus();
-          await page.keyboard.press('Enter');
-          await page.getByRole('heading', { name: 'What do you want built?' }).waitFor();
+          await page.getByLabel('Your message').focus();
           await page.keyboard.type('A conv');
-          site.card('C1', ['a.js']);
           await site.join();
-          await page.locator('.seat').waitFor();
+          await page.locator('.seat').nth(1).waitFor();
           await page.keyboard.type('erter');
-          await page.keyboard.press('Tab');
-          await page.keyboard.press('Space');
-          await page.keyboard.press('Tab');
+          for (let n = 0; n < 3; n++) await page.keyboard.press('Tab');
           await page.keyboard.press('Enter');
-          await page.locator('dialog[open]').waitFor({ state: 'detached' });
+          await page.getByText('Comes next. Waits for a planner').waitFor();
           deepEqual(
             site.c.engine.db.all<{ text: string; prototype: number }>('select text, prototype from requests').map((row) => ({ ...row })),
             [{ text: 'A converter', prototype: 0 }],
           );
-          await page.keyboard.press('Enter');
-          await page.locator('dialog[open]').waitFor();
-          equal(await page.getByLabel('Your request').inputValue(), '', 'the next one starts empty');
-          await page.keyboard.press('Escape');
-          await page.locator('dialog[open]').waitFor({ state: 'detached' });
+          equal(await page.getByLabel('Your message').inputValue(), '', 'the next one starts empty');
         });
       },
       { open: async (address) => void asked.push(address) },
@@ -106,16 +99,19 @@ describe('the page', { concurrency: 4 }, () => {
         const check = path.join(site.p.base, 'check.cjs');
         await writeFile(check, "console.log('it is red'); process.exit(1);");
         site.use(`node "${check.replaceAll('\\', '/')}"`);
+        site.card('C1', ['a.js']);
+        await site.join();
         site.c.engine.mainBroken('not tested yet', site.now);
         await site.until(() => site.c.engine.db.text('broken_output').includes('it is red'));
         await site.c.showPage();
         await withPage(broken.pop()!, async (page) => {
+          await page.getByText('Details', { exact: true }).click();
           await page.getByText('it is red').waitFor();
           await writeFile(check, '');
           await page.getByRole('button', { name: 'Test again' }).click();
           await page.getByText('it is red').waitFor({ state: 'detached' });
           await page.getByRole('button', { name: 'Pause' }).click();
-          await page.getByRole('button', { name: 'Go on' }).waitFor();
+          await page.getByRole('banner').getByRole('button', { name: 'Go on' }).waitFor();
           equal(site.c.engine.db.number('paused'), 1);
         });
       },
@@ -132,7 +128,7 @@ describe('the page', { concurrency: 4 }, () => {
         return busyPicture({
           cards: [card('C1', bad, '', { state: 'working', place: 'seat:maple', worker: 'maple' })],
           chats: [chat('maple', 'working', { job: 'C1' })],
-          needs: [{ id: 'broken', kind: 'broken', output: bad, note: null }],
+          needs: [{ id: 'broken', kind: 'broken', output: bad, note: 1 }],
           project: { id: 'p1', name: bad, root: bad, branch: bad },
         });
       },
@@ -140,7 +136,7 @@ describe('the page', { concurrency: 4 }, () => {
         await page.locator('.cell .card').click();
         await page.getByRole('heading', { name: '<img src=x onerror=alert(1)>' }).last().waitFor();
         equal(await page.locator('img, body script').count(), 0);
-        match(await page.locator('pre').innerText(), /<script>alert\(2\)<\/script>/);
+        match((await page.locator('pre').textContent()) ?? '', /<script>alert\(2\)<\/script>/);
       },
     ),
   );
@@ -176,7 +172,7 @@ describe('the page', { concurrency: 4 }, () => {
         }
         stage.show({ needs: NEEDS.slice(3) });
         await title(page, `(${NEEDS.length - 3}) converter`);
-        match(await page.locator('.call.open').innerText(), /3 ideas/);
+        match(await page.locator('.call.open').innerText(), /You saved 3 things for later/);
         await page.locator('.call.open h3 button').click();
         equal(await page.locator('.call.open').count(), 0);
       },

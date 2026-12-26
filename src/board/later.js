@@ -65,30 +65,47 @@ export const prototype = ({ goal, features, later: lines }, around) => ({
 });
 
 /** @param {Extract<Need, { kind: 'stage' }>} need @param {Around} around @returns {Panel} */
-export const stage = ({ goal, stage: number, features, open, later: lines }, around) => ({
-  icon: 'planning',
-  title: `Stage ${number} is ${open.length ? 'nearly ' : ''}built`,
-  body: [
-    features.length > 0 && built(around, features),
-    open.length > 0 && h('h4', null, 'Not finished yet'),
-    open.length > 0 &&
+export function stage({ goal, stage: number, features, open, later: lines }, around) {
+  const saved = around.picture.wishes.filter(({ kind, state: at }) => kind === 'later' && ['saved', 'later'].includes(at));
+  return {
+    icon: 'planning',
+    title: `Stage ${number} is ${open.length ? 'nearly ' : ''}built`,
+    body: [
+      features.length > 0 && built(around, features),
+      open.length > 0 && h('h4', null, 'Not finished yet'),
+      open.length > 0 &&
+        h(
+          'ul',
+          { class: 'plain' },
+          open.map((card) => h('li', null, named(around.picture, card))),
+        ),
+      ...later(around, goal, lines),
+      saved.length > 0 && h('h4', null, 'What you saved for it'),
+      saved.length > 0 &&
+        h(
+          'ul',
+          { class: 'crossed' },
+          saved.map(({ id, text }) =>
+            h(
+              'li',
+              { 'data-key': `saved ${id}` },
+              h('span', null, text),
+              cross(`Leave “${text}” out`, () => void around.press('idea/drop', { id })),
+            ),
+          ),
+        ),
       h(
-        'ul',
-        { class: 'plain' },
-        open.map((card) => h('li', null, named(around.picture, card))),
-      ),
-    ...later(around, goal, lines),
-    h(
-      'form',
-      {
-        'data-key': `stage ${goal} ${number}`,
-        onsubmit: (/** @type {SubmitEvent} */ event) => {
-          event.preventDefault();
-          around.press('stage', { goal, text: new FormData(/** @type {HTMLFormElement} */ (event.currentTarget)).get('text') });
+        'form',
+        {
+          'data-key': `stage ${goal} ${number}`,
+          onsubmit: (/** @type {SubmitEvent} */ event) => {
+            event.preventDefault();
+            around.press('stage', { goal, text: new FormData(/** @type {HTMLFormElement} */ (event.currentTarget)).get('text') });
+          },
         },
-      },
-      h('label', null, 'What should change first?', h('small', null, 'Leave it empty if you like it as it is.'), h('textarea', { name: 'text', rows: 2 })),
-      h('div', { class: 'acts' }, h('button', { class: 'btn main-act' }, 'Plan the next stage'), enough(around, goal)),
-    ),
-  ],
-});
+        h('label', null, 'What should change first?', h('small', null, 'Leave it empty if you like it as it is.'), h('textarea', { name: 'text', rows: 2 })),
+        h('div', { class: 'acts' }, h('button', { class: 'btn main-act' }, 'Plan the next stage'), enough(around, goal)),
+      ),
+    ],
+  };
+}

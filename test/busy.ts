@@ -1,5 +1,6 @@
 // A picture in which everything happens at once. For the tests of the page.
 import { emptyPicture, type Need, type Picture, type Seat, type ShownCard, type ShownFeature } from '../src/coordinator/picture.ts';
+import type { ShownWish as Wish } from '../src/coordinator/wishes.ts';
 
 export const chat = (name: string, word: Seat['word'], more: Partial<Seat> = {}): Seat =>
   ({ id: name, name, app: 'Claude Code', role: 'crew', pc: '', word, job: '', since: 12, silent: 0, ...more }) as Seat;
@@ -45,7 +46,7 @@ export const NEEDS: Need[] = [
   { id: 'plan:1', kind: 'plan', plan: 1, about: '', changes: ['Type numbers'] },
   { id: 'commands:1', kind: 'commands', plan: 1, wants: [{ name: 'check', old: '', new: 'node --test' }] },
   { id: 'click:C1', kind: 'click', card: 'C1' },
-  { id: 'broken', kind: 'broken', output: `Error: ${LONG}\n  at one\n  at two`, note: null },
+  { id: 'broken', kind: 'broken', output: `Error: ${LONG}\n  at one\n  at two`, note: 1 },
   { id: 'line', kind: 'line', why: 'moved', text: '', lost: false, commits: [{ sha: 'a1b2c3', author: 'Zoë', title: LONG, files: ['a.js'] }] },
   { id: 'prototype:1', kind: 'prototype', goal: 1, features: ['entry'], later: ['Weights', LONG] },
   { id: 'try:units', kind: 'try', feature: 'units' },
@@ -82,18 +83,20 @@ export const NIGHT: Picture['away'] = {
   ],
   gone: ['Themes'],
 };
-const idea = (id: number, text: string, more: Partial<Picture['ideas'][number]> = {}): Picture['ideas'][number] => ({
-  ...{ id, text, state: 'open', answer: '', reason: '', cards: [], inPlan: false },
+export const wish = (id: number, kind: Wish['kind'], text: string, state: Wish['state'], more: Partial<Wish> = {}): Wish => ({
+  ...{ kind, id, text, state, by: '', reason: '', cards: [], pictures: 0 },
   ...more,
 });
-export const IDEAS: Picture['ideas'] = [
-  idea(1, 'Dark mode', { answer: 'later', reason: 'It needs the colours first.' }),
-  idea(2, LONG, { inPlan: true }),
-  idea(3, 'Sounds'),
-  idea(4, 'Export as a table', { state: 'included', answer: 'included', cards: ['C6', 'C7'] }),
-  idea(5, 'Printing', { state: 'no', answer: 'no', reason: 'Nobody prints.' }),
-  idea(6, 'A tray icon', { state: 'crossed out', inPlan: true }),
-  idea(7, 'Volumes', { state: 'requested' }),
+export const WISHES: Wish[] = [
+  wish(9, 'broken', 'The sum is wrong', 'writing', { by: 'aspen', pictures: 2 }),
+  wish(8, 'build', 'A clear button', 'waiting'),
+  wish(1, 'later', 'Dark mode', 'later', { reason: 'It needs the colours first.' }),
+  wish(2, 'later', LONG, 'answer'),
+  wish(3, 'later', 'Sounds', 'saved'),
+  wish(4, 'later', 'Export as a table', 'building', { cards: ['C6', 'C7'] }),
+  wish(5, 'later', 'Printing', 'no', { reason: 'Nobody prints.' }),
+  wish(6, 'later', 'A tray icon', 'back'),
+  wish(7, 'broken', 'It hangs', 'done', { cards: ['C9'] }),
 ];
 
 export const quietPicture = (more: Partial<Picture> = {}): Picture => {
@@ -104,10 +107,10 @@ export const busyPicture = (more: Partial<Picture> = {}): Picture =>
   quietPicture({
     needs: NEEDS,
     limit: { text: '5 of 6 chats are busy. One more would help.' } as Picture['limit'],
-    progress: { cards: { done: 2, all: 12 }, features: { done: 1, all: 3 } },
     alone: true,
     away: NIGHT,
-    ideas: IDEAS,
+    wishes: WISHES,
+    nextStage: 2,
     features: [
       feature('entry', 'Type numbers', { state: 'works', done: 2, all: 2, tried: { by: 'maple', text: 'It works.' } }),
       feature('units', 'Choose units', { done: 0, all: 5, tried: { by: 'maple', text: 'I chose km and got 5000 m.' } }),

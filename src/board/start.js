@@ -1,19 +1,19 @@
 // The page: it signs in, follows the crew and draws what it is told. It decides nothing itself.
 import { all, live } from './board.js';
-import { firstVersion, requests, steps } from './begin.js';
+import { firstVersion, steps } from './begin.js';
 import { project } from './bar.js';
 import { h, show } from './dom.js';
 import { newChat } from './joining.js';
 import { Link } from './link.js';
-import { ideas } from './ideas.js';
 import { mapping } from './mapping.js';
 import { away, meanwhile } from './meanwhile.js';
 import { now } from './now.js';
 import { needs } from './panels.js';
 import { fetched, sheets } from './sheets.js';
+import { tell, told } from './tell.js';
 import { clock } from './words.js';
 
-/** @import { Shown, State } from './link.js' @import { Sheet } from './sheets.js' */
+/** @import { Shown, State } from './link.js' @import { Sheet } from './sheets.js' @import { Picture } from './pictures.js' */
 
 const page = /** @type {HTMLElement} */ (document.getElementById('page')),
   sheet = /** @type {HTMLDialogElement} */ (document.getElementById('sheet')),
@@ -29,6 +29,7 @@ const at = {
   /** The point that is unfolded. null: the first one. '': none. @type {string | null} */
   open: null,
   /** The card that the bar and the map tell about, or ''. */ chosen: '',
+  /** @type {Picture[]} Those that go with the next message to the crew. */ pictures: [],
   /** The room for the map. */ wide: 0,
   /** @type {Sheet | null} */ sheet: null,
   /** How the card at the side stood when it was fetched. */
@@ -157,8 +158,6 @@ function top(picture) {
       button('Add a chat', () => join('crew')),
       button('Your planner', () => join('planner')),
       button('Commands', () => open({ kind: 'commands' })),
-      button('New request', () => open({ kind: 'request' })),
-      button('Report a problem', () => open({ kind: 'report' })),
       button(picture.paused ? 'Go on' : 'Pause', () => void press('pause', { on: !picture.paused })),
     ),
   );
@@ -212,6 +211,12 @@ function draw() {
   const card = (id) => open({ kind: 'card', id });
   /** @param {string} id */
   const feature = (id) => open({ kind: 'feature', id });
+  const guide = steps(around);
+  /** @param {Picture[]} pictures */
+  const keep = (pictures) => {
+    at.pictures = pictures;
+    draw();
+  };
   const telling = {
     ...around,
     chosen: at.chosen,
@@ -229,12 +234,18 @@ function draw() {
     h(
       'div',
       { class: 'sheet' },
-      h('aside', { class: 'side' }, needs(around, unfolded, unfold), away(around), ideas(around)),
+      h(
+        'aside',
+        { class: 'side' },
+        needs(around, unfolded, unfold), // The first request is written in the guide. After that the box is always there, also when no chat is.
+        guide && !picture.cards.length ? told(around) : tell({ ...around, say, pictures: at.pictures, keep }),
+        away(around),
+      ),
       h(
         'main',
         { class: 'main', 'data-key': at.tab },
         ...(at.tab === 'live'
-          ? [meanwhile(around), steps(around) ?? now(around), requests(around), project(telling), live(picture, card)]
+          ? [meanwhile(around), guide ?? now(around), project(telling), live(picture, card)]
           : at.tab === 'map'
             ? [now(around), mapping(telling)]
             : [all(picture, card, feature)]),

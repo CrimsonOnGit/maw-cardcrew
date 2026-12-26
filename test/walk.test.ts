@@ -103,7 +103,7 @@ test('a whole project from a plain folder to a new request, by clicking only', {
       const approve = async (title: string): Promise<void> => {
         await read.click();
         await page.locator('dialog').getByRole('heading', { name: title }).waitFor();
-        await page.getByRole('button', { name: 'Approve' }).click();
+        await page.getByRole('button', { name: 'Approve', exact: true }).click();
         await page.locator('dialog[open]').waitFor({ state: 'detached' });
       };
       await approve('Prototype');
@@ -165,9 +165,8 @@ test('a whole project from a plain folder to a new request, by clicking only', {
       // All of them hear that everything is finished. A new request names the chat that has to be woken for it.
       await living;
       for (const chat of chats) match(chat.last, /All cards are finished\. You may stop here\./);
-      await page.getByRole('button', { name: 'New request' }).click();
-      await page.getByLabel('Your request').fill('The same for temperatures');
-      await page.getByRole('button', { name: 'Make a plan' }).click();
+      await page.getByLabel('Your message').fill('The same for temperatures');
+      await page.getByRole('button', { name: 'Build this' }).click();
       await page.getByRole('heading', { name: 'Wake a chat' }).waitFor();
       match(await page.locator('.call.open').innerText(), new RegExp(planner.short));
       deepEqual(did, [

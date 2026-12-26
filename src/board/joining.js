@@ -44,7 +44,7 @@ export function joining(around, sheet) {
     { useful, here: now } = picture.limit;
   /** @param {Partial<Joining>} change */
   const other = (change) => {
-    const next = { ...sheet, fresh: false, ...change };
+    const next = { ...sheet, ...change };
     localStorage.setItem(LAST, next.app);
     localStorage.setItem(ACCOUNT, next.plan);
     if (!planner) void press('chats', { app: next.app, plan: next.plan });
@@ -99,6 +99,5 @@ export function joining(around, sheet) {
       : h('p', { class: 'soft', role: 'status' }, 'As soon as the chat has joined, it shows here.'),
     !planner && useful > 0 && h('p', null, `${count(useful, 'chat')} can build and review at the moment, and ${now === 1 ? '1 is' : `${now} are`} here.`),
     !planner && !!line?.most && h('p', null, `${app} allows ${line.most} chats at the same time on this account, your planner included.`),
-    h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: () => open({ ...sheet, fresh: true }) }, 'New line')),
   );
 }

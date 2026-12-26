@@ -291,8 +291,8 @@ export class Engine {
     this.#do(now, (db) => db.set('hold_plans', on ? 1 : 0));
   }
   /** Returns the number of the request. */
-  request(text: string, prototype: boolean, now: number): number {
-    return this.#do(now, (db) => goals.addGoal(db, text, prototype, now));
+  request(text: string, prototype: boolean, now: number, pictures: string[] = []): number {
+    return this.#do(now, (db) => goals.addGoal(db, text, prototype, pictures, now));
   }
   changeRequest(id: number, text: string, now: number): Result {
     return this.#do(now, (db) => goals.changeRequest(db, id, text));

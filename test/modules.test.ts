@@ -86,8 +86,10 @@ test('the planner hears the names that exist', async () => {
       open: [],
       long: [],
       ids: ['C1'],
+      elsewhere: [],
     },
-    text = (modules: string[]): string => planText('cedar-1234', { kind: 'goal', goal: 'g', prototype: true }, { ...scene, modules }, (one) => one);
+    text = (modules: string[]): string =>
+      planText('cedar-1234', { kind: 'goal', goal: 'g', prototype: true, pictures: [] }, { ...scene, modules }, (one) => one);
   match(text(['Battle', 'Shop']), /\nModules so far: Battle, Shop\. Use these names again where they fit\./);
   ok(!text([]).includes('Modules so far'));
   match(text([]), /"module" names the part of the project/);

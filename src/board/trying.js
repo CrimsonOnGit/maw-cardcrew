@@ -160,7 +160,13 @@ export function trying(around, id, closer) {
   const { title, state: at, try: way, notYet, done, all } = feature,
     built = at !== 'building';
   return [
-    h('header', { 'data-f': colour(picture, id) }, h('h2', { id: 'sheet-title' }, title), featureStands(feature), closer),
+    h(
+      'header',
+      { 'data-f': colour(picture, picture.cards.find((card) => card.feature === id)?.module ?? '') },
+      h('h2', { id: 'sheet-title' }, title),
+      featureStands(feature),
+      closer,
+    ),
     h(
       'div',
       { class: 'in feature-sheet', 'data-key': `feature ${id}` },

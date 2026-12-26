@@ -213,17 +213,16 @@ test('replaced cards are not shown', () => {
 test('a feature counts only when the owner has said that it works', async () => {
   const w = fresh('A', 'B', 'C');
   w.plan('', [planned('a1', ['a.ts'], { feature: 'entry' })], 1, { features: [feature('entry', 'a1')] });
-  const count = (now: number) => look(w, now).progress.features;
-  deepEqual(count(1), { done: 0, all: 1 });
+  const stands = (now: number) => look(w, now).features[0]!.state;
+  equal(stands(1), 'building');
   await w.build('a1', 2);
-  deepEqual(count(3), { done: 0, all: 1 });
+  equal(stands(3), 'test');
   w.e.next('C', 4);
   w.e.tried('C', 'entry', 1, true, 'All of it works.', 5);
-  deepEqual(count(6), { done: 0, all: 1 });
   const [shown] = look(w, 6).features;
   deepEqual([shown!.state, shown!.tried], ['try', { by: 'C', text: 'All of it works.' }]);
   w.e.feature('entry', true, '', 7);
-  deepEqual(count(8), { done: 1, all: 1 });
+  equal(stands(8), 'works');
 });
 
 test('a finished part that nothing uses yet does not raise the number of features', async () => {
@@ -232,8 +231,7 @@ test('a finished part that nothing uses yet does not raise the number of feature
     features: [feature('entry', 'a2')],
   });
   await w.build('a1', 2);
-  const { progress, features } = look(w, 3);
-  deepEqual(progress, { cards: { done: 1, all: 2 }, features: { done: 0, all: 1 } });
+  const { features } = look(w, 3);
   deepEqual([features[0]!.state, features[0]!.done, features[0]!.all], ['building', 1, 2]);
 });
 

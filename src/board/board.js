@@ -35,7 +35,10 @@ function without(picture, { word, job, role }) {
   if (word === 'out') return ['Has no hours left. It is back as soon as you write “continue” there.'];
   if (word === 'quiet') return ['No sign of it.'];
   if (word === 'left') return ['Is not here any more.'];
-  return [role === 'planner' ? 'Your planner. It waits for something to plan.' : 'Waits for the next card.'];
+  if (role === 'planner') return ['Your planner. It waits for something to plan.'];
+  if (picture.broken) return [`Waits until the check is repaired${picture.broken.cards.length ? ` (${picture.broken.cards.join(', ')})` : ''}.`];
+  const over = picture.cards.length > 0 && !picture.requests.length && picture.cards.every((card) => card.state === 'done' || card.own);
+  return [over ? 'Has nothing left to do. You may stop it to save its hours.' : 'Waits for the next card.'];
 }
 
 /** @param {Shown} picture @param {Seat} chat @param {ShownCard[]} mine @param {Open} open */

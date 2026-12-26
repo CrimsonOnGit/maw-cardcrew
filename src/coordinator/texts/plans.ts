@@ -9,7 +9,7 @@ interface Note {
 }
 /** What the job is about. */
 export type PlanAbout =
-  | { kind: 'goal'; goal: string; prototype: boolean }
+  | { kind: 'goal'; goal: string; prototype: boolean; pictures: string[] }
   | {
       kind: 'stage';
       goal: string;
@@ -50,6 +50,8 @@ export interface PlanScene {
   ids: string[];
   /** Names of modules in use. */
   modules: string[];
+  /** What reviewers have seen since the last plan, though it belonged to no card of theirs. */
+  elsewhere: (Note & { card: string })[];
 }
 
 const NO_CHECK =
@@ -63,7 +65,7 @@ const NO_PROTOTYPE =
 const OWN_FILES = 'Give each feature its own test file. Change the guide only where it would become wrong.';
 
 /** What is there already, and what the owner's PC is like. */
-function around({ check, finished, open, long, ids, modules, writes, away, ideas }: PlanScene, others: Others): string {
+function around({ check, finished, open, long, ids, modules, writes, away, ideas, elsewhere }: PlanScene, others: Others): string {
   const numbers = ids.length ? `Card numbers in use: ${ids.join(', ')}. Write only new cards, with new numbers.` : '',
     parted = modules.length ? `Modules so far: ${modules.join(', ')}. Use these names again where they fit.` : '',
     parts = [
@@ -79,6 +81,11 @@ function around({ check, finished, open, long, ids, modules, writes, away, ideas
           ]
         : []),
       ...(long.length || numbers || parted ? [[long.length ? `Long files: ${long.join(', ')}` : '', numbers, parted].filter(Boolean).join('\n')] : []),
+      ...(elsewhere.length
+        ? [
+            `Reviewers saw this, and it belonged to no card of theirs. If it is still wrong, let a card repair it.\n${elsewhere.map(({ card, who, text }) => others(`${card} (${who}): ${text}`)).join('\n')}`,
+          ]
+        : []),
       ...(ideas.length
         ? [
             `Your user wrote down these ideas. Answer each one under "ideas": "included" with its cards, or "later" or "no" with a reason. Take in only what fits this plan.\n${ideas.map(({ id, text }) => others(`${id}: ${text}`)).join('\n')}\nAn answer looks like this: {"id": ${ideas[0]!.id}, "answer": "included", "cards": ["C01"]} or {"id": ${ideas[0]!.id}, "answer": "later", "why": "..."}.`,
@@ -103,7 +110,7 @@ export function planText(me: string, about: PlanAbout, scene: PlanScene, others:
         return `You are the planner. Turn a goal into cards for several chats at once.
 
 The goal, from your user:
-${others(about.goal)}${answer}
+${others(about.goal)}${shown(about.pictures)}${answer}
 
 Read the project in ${project} first. Do not change it.
 

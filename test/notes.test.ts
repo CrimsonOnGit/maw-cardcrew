@@ -1,7 +1,7 @@
 // What a chat has written into its note file: is there evidence for each line, and a reason?
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { forOthers, reasonIn, stepsWithout, verdictIn } from '../src/coordinator/notes.ts';
+import { elsewhereIn, forOthers, reasonIn, stepsWithout, verdictIn } from '../src/coordinator/notes.ts';
 import { form } from '../src/coordinator/texts/jobs.ts';
 
 test('a form that is still empty has no evidence and no reason', () => {
@@ -29,6 +29,14 @@ test('problems, and a reason without the empty lines of the form', () => {
   equal(verdictIn(text, 1).problems, 'line 2 prints a stack trace\nand nothing else');
   equal(reasonIn(form(2) + '\nI cannot review this, no browser'), 'I cannot review this, no browser');
   equal(reasonIn('too hard'), '', 'that is no reason');
+});
+test('what is wrong, but not because of this card, is no evidence and no problem of the card', () => {
+  const note = (words: string): string => form(1).replace('this card: ', `this card: ${words}`);
+  deepEqual(verdictIn(note('the clock in lib/time.js is an hour late'), 1), { missing: [1], problems: '' });
+  equal(elsewhereIn(note('the clock in lib/time.js\nis an hour late')), 'the clock in lib/time.js\nis an hour late');
+  for (const nothing of ['', 'none', 'Nothing.', 'no', '-', 'n/a', 'None found.', 'nothing else']) equal(elsewhereIn(note(nothing)), '', nothing);
+  equal(elsewhereIn('Line 1: I ran it and saw it\nProblems I found: '), '');
+  equal(reasonIn(form(2)), '');
 });
 test('a try has a line for each step', () => {
   deepEqual(stepsWithout('', 2), [1, 2]);

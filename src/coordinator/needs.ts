@@ -22,7 +22,8 @@ type Entry =
   /** New packages, or a protected file. */
   | { kind: 'click'; card: string }
   /** note: the plan that says what the owner has to do. */
-  | { kind: 'broken'; output: string; note: number | null }
+  /** The project's own check fails, and only the owner can do something about it. */
+  | { kind: 'broken'; output: string; note: number }
   /** commits: those that nobody knows. lost: something that had landed is not part of `main` any more. */
   | { kind: 'line'; why: Stopped['why']; text: string; lost: boolean; commits: Commit[] }
   | { kind: 'prototype'; goal: number; features: string[]; later: string[] }
@@ -65,7 +66,7 @@ export function needs(db: Db, { asks, stopped, folder, packages }: Around): Need
   return [
     ...plans(db, asks),
     ...asks.clicks.map((card): Need => ({ id: `click:${card}`, kind: 'click', card })),
-    ...(db.number('broken') ? [{ id: 'broken', kind: 'broken', output: db.text('broken_output'), note: asks.note } as const] : []),
+    ...(db.number('broken') && asks.note ? [{ id: 'broken', kind: 'broken', output: db.text('broken_output'), note: asks.note } as const] : []),
     ...(stopped ? [lineStands(stopped)] : []),
     ...toTry(db, asks),
     ...asks.reviewer.map((card): Need => ({ id: `review:${card}`, kind: 'review', card })),

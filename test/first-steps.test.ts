@@ -6,7 +6,7 @@ import type { Need, ShownRequest } from '../src/coordinator/picture.ts';
 import type { PlanPage } from '../src/coordinator/plan-page.ts';
 import type { SetUp } from '../src/coordinator/setup.ts';
 import { cutOff, endBrowser, withStage } from './browser.ts';
-import { busyPicture, card, chat, quietPicture } from './busy.ts';
+import { busyPicture, card, chat, quietPicture, wish } from './busy.ts';
 
 after(endBrowser);
 
@@ -34,7 +34,7 @@ const PLAN: PlanPage = {
     id,
     title: `Card ${id}`,
     feature: 'Command line',
-    module: 'Converters',
+    module: id === 'C1' ? 'Entry' : 'Converters',
     goal: 'It converts.',
     why: id === 'C1' ? 'It is one table.' : '',
     replaces: '',
@@ -67,7 +67,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         await page.getByRole('heading', { name: 'It holds 300 files (2 MB)' }).waitFor();
         await page.getByText('and 298 more').waitFor();
         await page.getByText('It may hold passwords.').waitFor();
-        equal(await page.getByRole('button', { name: 'New request' }).count(), 0, 'there is no crew yet');
+        equal(await page.getByRole('region', { name: 'Tell the crew' }).count(), 0, 'there is no crew yet');
         await page.getByRole('button', { name: 'Look again' }).click();
         await page.getByRole('button', { name: 'Save first version' }).click();
         await page.getByText('Your first version is saved.').waitFor();
@@ -76,7 +76,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
           ['first-version', {}],
         ]);
         stage.show({ first: null });
-        await page.getByRole('button', { name: 'New request' }).waitFor();
+        await step(page, 'Say what you want built');
       },
     ),
   );
@@ -95,9 +95,9 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         await now(page).getByRole('button', { name: 'Make a plan' }).click();
         await page.waitForFunction(() => document.querySelector('textarea')?.value === '');
         await stage.sent([['request', { text: 'A converter', prototype: true }]]);
-        stage.show({ requests: [asked()] });
+        stage.show({ requests: [asked()], wishes: [wish(1, 'build', 'A converter', 'waiting')] });
         await step(page, 'Bring in your planner');
-        await page.locator('.asked').getByText('waits for a planner').waitFor();
+        await page.locator('.told-list').getByText('Waits for a planner').waitFor();
         stage.show({ chats: [chat('aspen', 'planning', { role: 'planner' })], requests: [asked({ state: 'writing', by: 'aspen' })] });
         await step(page, 'Approve the plan');
         await now(page).getByText('aspen is writing the plan').waitFor();
@@ -107,6 +107,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         await step(page, 'Add chats that build');
         stage.show({ chats: [...stage.picture.chats, chat('maple', 'working')] });
         await page.locator('.steps').waitFor({ state: 'detached' });
+        await page.getByRole('region', { name: 'Tell the crew' }).getByLabel('Your message').waitFor();
       },
     ),
   );
@@ -166,10 +167,14 @@ describe('the way to the first result', { concurrency: 4 }, () => {
   test(
     'what was asked for can be changed or dropped',
     withStage(
-      () => busyPicture({ requests: [asked({ text: 'A <b>converter</b>' }), asked({ id: 2, kind: 'report', text: 'Slow', state: 'writing', by: 'aspen' })] }),
+      () =>
+        quietPicture({
+          requests: [asked({ text: 'A <b>converter</b>' }), asked({ id: 2, kind: 'report', text: 'Slow', state: 'writing', by: 'aspen' })],
+          wishes: [wish(1, 'build', 'A <b>converter</b>', 'waiting'), wish(2, 'broken', 'Slow', 'writing', { by: 'aspen' })],
+        }),
       async (stage, page) => {
-        const list = page.locator('.asked li');
-        await list.nth(1).getByText('aspen is writing the plan').waitFor();
+        const list = page.locator('.told-list li');
+        await list.nth(1).getByText('aspen plans the repair').waitFor();
         await list.first().getByRole('button', { name: 'Change' }).click();
         const box = page.locator('dialog').getByLabel('Your request');
         equal(await box.inputValue(), 'A <b>converter</b>');
@@ -204,9 +209,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         equal(await sheet.getByText('Never allow everything').count(), 0, 'it needs no setting');
         stage.show({ chats: [...stage.picture.chats, chat('maple', 'waiting')] });
         await sheet.getByText('maple has joined.').waitFor();
-        await sheet.getByRole('button', { name: 'New line' }).click();
-        await until(() => stage.pressed.some(([, body]) => (body as { fresh?: boolean }).fresh));
-        deepEqual(stage.pressed.filter(([name]) => name === 'code').at(-1), ['code', { role: 'crew', app: 'Freebuff', plan: 'paid', fresh: true }]);
+        deepEqual(stage.pressed.filter(([name]) => name === 'code').at(-1), ['code', { role: 'crew', app: 'Freebuff', plan: 'paid' }]);
         deepEqual(stage.pressed.filter(([name]) => name === 'chats').at(-1), ['chats', { app: 'Freebuff', plan: 'paid' }]);
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Your planner' }).click();
@@ -245,6 +248,9 @@ describe('the way to the first result', { concurrency: 4 }, () => {
           ...['Get a key.', 'C9 Old one', 'node cli.js'],
         ])
           ok(said.includes(words), words);
+        equal((await sheet.locator('.cards').first().innerText()).trim().split('\n')[0], 'Entry');
+        const colours = await sheet.locator('.cards').evaluateAll((all) => all.map((one) => one.getAttribute('data-f')));
+        equal(new Set(colours).size, 2, 'each part of the project in its own colour');
         await sheet.getByText('Card C1').click();
         await sheet.getByText('It is one table.').waitFor();
         await sheet.getByRole('button', { name: 'Send back' }).click();
