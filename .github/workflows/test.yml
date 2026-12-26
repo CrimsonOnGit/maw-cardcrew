@@ -38,6 +38,10 @@ jobs:
       # Git for Windows can fail for good if many of its programs start at once on a slow PC, unless one of them is always there.
       - if: runner.os == 'Windows'
         run: Start-Process 'C:\Program Files\Git\usr\bin\sleep.exe' infinity
+      # The first program that PowerShell compiles on a new machine takes half a minute. The first tests would all wait for it.
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: Add-Type 'public class Warm {}'
       - run: npm run types
       - run: node --test --test-timeout=400000 --test-shard=${{ matrix.part }}/4 "test/**/*.test.ts"
       - run: npm run build
