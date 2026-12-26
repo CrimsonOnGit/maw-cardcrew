@@ -5,7 +5,7 @@ import type { Page } from 'playwright-core';
 import type { CardPage } from '../src/coordinator/card-page.ts';
 import type { Need, Picture } from '../src/coordinator/picture.ts';
 import { cutOff, endBrowser, withStage } from './browser.ts';
-import { busyPicture, card, chat, LONG, NEEDS, NIGHT, quietPicture, WISHES } from './busy.ts';
+import { busyPicture, card, chat, LONG, NEEDS, NIGHT, quietPicture, wish, WISHES } from './busy.ts';
 
 after(endBrowser);
 
@@ -328,6 +328,23 @@ describe('beside the crew', { concurrency: 4 }, () => {
         ]);
         await one('A clear button').getByRole('button', { name: 'Change' }).click();
         equal(await page.locator('dialog').getByLabel('Your request').inputValue(), 'A clear button');
+      },
+    ),
+  );
+  test(
+    'a long message shows how it begins, and the rest after a click',
+    withStage(
+      () => quietPicture({ ...CREW, wishes: [wish(1, 'build', `A game ${'with many words '.repeat(60)}and an end`, 'done', { cards: ['C1'] })] }),
+      async (_, page) => {
+        const one = page.locator('.told-list li');
+        ok((await one.innerText()).length < 260);
+        ok(!(await one.getByText('and an end').isVisible()));
+        await one
+          .getByText(/^A game/)
+          .first()
+          .click();
+        await one.getByText('and an end').waitFor();
+        await one.getByText('Finished with C1').waitFor();
       },
     ),
   );

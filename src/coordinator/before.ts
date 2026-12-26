@@ -126,7 +126,9 @@ async function strayTests(root: string): Promise<string[]> {
 
 /** One sentence or two for each. */
 export async function warnings(root: string, { kind, unsaved }: Folder, env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
-  const files = unsaved.length === 1 ? '1 file has' : `${unsaved.length} files have`;
+  // Installed packages lie there by the thousand, and nobody has written them.
+  const own = unsaved.filter((file) => !file.split('/').includes('node_modules')),
+    files = own.length === 1 ? '1 file has' : `${own.length} files have`;
   return [
     ...(inOneDrive(root, env)
       ? [
@@ -137,7 +139,7 @@ export async function warnings(root: string, { kind, unsaved }: Folder, env: Nod
       ? ['This project uses Git LFS. MAW Cardcrew does not know it, so chats see only small stand-ins for those files.']
       : []),
     ...(await strayTests(root)),
-    ...(unsaved.length ? [`${files} changes that are not saved in git. The crew starts from the last saved version, and does not touch these files.`] : []),
+    ...(own.length ? [`${files} changes that are not saved in git. The crew starts from the last saved version, and does not touch these files.`] : []),
   ];
 }
 

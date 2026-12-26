@@ -13,7 +13,16 @@ import { state } from './words.js';
  */
 
 /** So many messages stand there at first sight. */
-const FIRST = 5;
+const FIRST = 5,
+  LETTERS = 160;
+
+/** A long text shows how it begins, and the rest after a click. @param {string} text @param {string} key */
+function short(text, key) {
+  if (text.length <= LETTERS) return text;
+  const cut = text.lastIndexOf(' ', LETTERS - 20),
+    end = cut > LETTERS / 2 ? cut : LETTERS - 20;
+  return h('details', { class: 'long', 'data-key': key }, h('summary', null, `${text.slice(0, end)} …`), h('p', { tabindex: 0 }, text));
+}
 
 /** @param {ShownWish} wish @param {number | null} next @returns {[colour: string, icon: string, words: string]} */
 function became({ kind, state: at, by, reason, cards }, next) {
@@ -58,7 +67,7 @@ function message({ picture, press, open }, wish) {
     h(
       'span',
       null,
-      text,
+      short(text, `words ${kind} ${id}`),
       pictures > 0 && h('small', null, pictures === 1 ? 'with a picture' : `with ${pictures} pictures`),
       state(colour, words, icon),
       kind !== 'later' && ['waiting', 'writing', 'answer'].includes(at) && link('Change', () => open({ kind: 'change', id })),
@@ -66,7 +75,7 @@ function message({ picture, press, open }, wish) {
       saved && at !== 'answer' && link('Plan it now', () => void press('idea/plan', { ids: [id] })),
       kind === 'later' && ['no', 'back'].includes(at) && link('Open it again', () => void press('idea/open', { id })),
     ),
-    saved && at !== 'answer' && cross(`Cross out “${text}”`, () => void press('idea/drop', { id })),
+    saved && at !== 'answer' && cross(`Cross out “${text.length > LETTERS ? `${text.slice(0, 60)} …` : text}”`, () => void press('idea/drop', { id })),
   );
 }
 

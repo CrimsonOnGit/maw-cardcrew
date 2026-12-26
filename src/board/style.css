@@ -224,6 +224,8 @@ body.offline .crew .face * { animation: none; }
 .told-list li > span > .state { display: flex; font-size: var(--size-small); }
 .told-list .link { display: inline-block; margin-right: 14px; }
 .told-list summary { color: var(--soft); margin-top: 8px; }
+.told-list .long summary { color: inherit; font-weight: 400; margin: 0; }
+.told-list .long p { white-space: pre-line; margin-top: 8px; max-height: 300px; overflow-y: auto; color: var(--soft); }
 .now-line details { grid-column: 1 / -1; }
 .now-line summary { color: var(--soft); font-weight: 400; }
 .now-line details p { margin: 10px 0 8px; }

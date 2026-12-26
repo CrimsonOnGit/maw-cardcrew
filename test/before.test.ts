@@ -1,5 +1,5 @@
 // What is looked at before anything starts: the programs of this PC, the folder, and what could cause trouble in it.
-import { deepEqual, equal, match } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -38,6 +38,9 @@ test(
     const later = await lookAtFolder(p.root);
     deepEqual([later.branch, later.unsaved.toSorted()], ['my/idea', ['a.txt', 'new.txt']]);
     match((await warnings(p.root, later)).join('\n'), /2 files.*not saved in git.*last saved version/);
+    const packages = ['node_modules/a/index.js', 'web/node_modules/b/index.js'];
+    match((await warnings(p.root, { ...later, unsaved: [...packages, 'a.js'] })).join('\n'), /1 file has changes/, 'installed packages are no work of anybody');
+    ok(!(await warnings(p.root, { ...later, unsaved: packages })).join('\n').includes('not saved in git'));
   }),
 );
 
