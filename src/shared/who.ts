@@ -15,8 +15,8 @@ export const isProof = (given: string, right: string): boolean => {
   return one.length === two.length && timingSafeEqual(one, two);
 };
 
-/** For how long an answer may take, in milliseconds. */
-const PATIENCE = 3000;
+/** For how long an answer may take, in milliseconds. Whoever gives up too early on a slow PC takes the crew for another program. */
+const PATIENCE = 10_000;
 
 export function whoIsThere(port: number, project: string, key: Buffer, patience = PATIENCE): Promise<'here' | 'nobody' | 'another program'> {
   const n = randomBytes(16).toString('hex'),

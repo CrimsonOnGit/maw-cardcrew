@@ -2,6 +2,7 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
@@ -165,23 +166,24 @@ describe('chats and their command', { concurrency: 4, timeout: (SECONDS + 180) *
     'a check that takes long: the chat need not wait, and hears the result once',
     whole(
       async (site) => {
-        site.card('C1', ['feat/a.js'], `node -e "setTimeout(() => process.exit(0), ${SECONDS * 1000})"`);
+        // It ends when this file is there. So whoever answers before that has not waited for it, however slow the PC is.
+        const go = path.join(site.p.base, 'go').replaceAll('\\', '/');
+        site.card('C1', ['feat/a.js'], `node -e "setInterval(() => require('fs').existsSync('${go}') && process.exit(0), 50)"`);
         const maple = await FakeChat.join(site);
         await maple.say('next');
         await maple.write({ 'feat/a.js': fine }, path.join(site.p.root, '.cardcrew/work/C1-1'));
-        const start = performance.now(),
-          answer = await maple.say('submit');
-        ok(performance.now() - start < 8000);
+        const answer = await maple.say('submit');
         match(
           answer,
           new RegExp(
-            `^The check of C1 is still running \\(\\d (?:minutes?|seconds?) so far\\)\\. You need not wait here\\.\nNow run: \\./\\.cardcrew/crew next ${maple.me}$`,
+            `^The check of C1 is still running \\(\\d+ (?:minutes?|seconds?) so far\\)\\. You need not wait here\\.\nNow run: \\./\\.cardcrew/crew next ${maple.me}$`,
           ),
         );
+        match(await maple.say('next'), /still running/);
+        await soon(SECONDS * 1000);
+        await writeFile(go, '');
         for (let text = answer; !text.includes('handed in');) {
-          const asked = performance.now();
           text = await maple.say('next');
-          ok(performance.now() - asked < 8000);
           ok(!text.includes('you may stop here'));
         }
         ok(!(await maple.say('next')).includes('handed in'));
