@@ -60,11 +60,14 @@ test(
   'an account whose own folder is not there can use the crew all the same',
   withProject(async (p) => {
     const name = process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
-      home = process.env[name];
+      home = process.env[name],
+      cwd = process.cwd();
     process.env[name] = path.join(p.base, 'gone');
+    process.chdir(p.root); // as the owner does it
     try {
       equal((await lookAtFolder(p.root)).kind, 'project');
     } finally {
+      process.chdir(cwd);
       process.env[name] = home;
     }
   }),
