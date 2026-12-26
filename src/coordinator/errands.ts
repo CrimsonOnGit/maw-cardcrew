@@ -3,6 +3,7 @@ import { pythonPath } from '../shared/apart.ts';
 import type { Db } from './db.ts';
 import type { Side } from './desk.ts';
 import type { ChatRow, CardRow } from './rows.ts';
+import { anyPort } from './port.ts';
 import type { Runner, State } from './runner.ts';
 import { others } from './texts/common.ts';
 import { notBeforeTheClick, ran, tooBusy, withoutJob } from './texts/errands.ts';
@@ -33,6 +34,7 @@ export class Errands {
       dir = held && (await side.folderOf?.(held));
     if (!held || !dir) return withoutJob(chat);
     if (held.kind === 'work' && !(await this.#allowed(chat, held.what))) return notBeforeTheClick;
+    const port = await anyPort();
     if (gone.aborted) return null;
     const id = `errand ${++this.#count} of ${chat}`,
       seconds = waits(db.one<ChatRow>('select * from chats where id = ?', chat)!.app);
@@ -45,7 +47,7 @@ export class Errands {
     const timer = setTimeout(end, seconds * 1000);
     gone.addEventListener('abort', end);
     try {
-      runner.run({ id, cmd: command, dir, limitMs: seconds * 1000, places: pythonPath(dir) });
+      runner.run({ id, cmd: command, dir, limitMs: seconds * 1000, places: pythonPath(dir), set: { PORT: String(port) } });
       const state = (await runner.over(id)) ?? last;
       await runner.stop(id);
       if (gone.aborted || !state) return null;

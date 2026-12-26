@@ -79,14 +79,19 @@ From cards this one builds on:
 Notes from earlier tries:
   | cedar: sent it back: line 2 prints a stack trace
 
+Passing tests are only half of it. Before you hand in, use what you have made yourself, in the running project, the way your user would: click it, run it, play it. If people will see or hear it, take a picture and look at it, compare it with the whole wish, write down its three weakest points, improve them, and look again. Do that at least twice, and hand in only what you would be proud to show.
+
 To test it:                              ./.cardcrew/crew check maple-8f2a
 To run anything else in your folder:     ./.cardcrew/crew run maple-8f2a 'the command'
+To use it in a real browser:             ./.cardcrew/crew run maple-8f2a 'npm start & ./.cardcrew/look http://localhost:$PORT "click Buy" "wait 2" picture'
+  It clicks and types like a person, saves pictures, and prints what the page says, its errors, and what is cut off or covered. Without steps it lists all of them.
 When it is finished:                     ./.cardcrew/crew submit maple-8f2a   (the answer holds your next job)
 To change a file that is not listed:     ./.cardcrew/crew need maple-8f2a path/of/the/file
+Several chats run the project at the same time. PORT is set to a free port there, so use it. If you start it in another way, take a port of your own, never the usual one.
 If it cannot be done: write the reason into .cardcrew/notes/maple.md, then run ./.cardcrew/crew giveback maple-8f2a
-If the next chats must know something (a name, a format, a surprise), write it into the same file before you submit.`,
+Before you submit, write into .cardcrew/notes/maple.md what you tried and what you saw. If the next chats must know something (a name, a format, a surprise), write it there too.`,
   );
-  ok(words(text) < 400);
+  ok(words(text) < 480, `${words(text)} words`);
 });
 
 test('a card with little to say has no empty headings', () => {
@@ -145,7 +150,7 @@ test('a review shows the whole change behind a bar, and ends with the two comman
   const text = review('birch-77aa', reviewed, b);
   ok(text.startsWith('REVIEW for birch: card C09, Wire the command line (made by maple)\n\nGoal: Make'));
   match(text, /\nLook and test there\. Changes you make in it are thrown away\.\nTo run something there: \.\/\.cardcrew\/crew run birch-77aa 'the command'\n/);
-  match(text, /\nThe whole change of this card:\n\| \+a\n\| \+b\n\nThe card's own check has already passed, so look for what it misses/);
+  match(text, /\nThe whole change of this card:\n\| \+a\n\| \+b\n\nThe card's own check has already passed, so do not run it again\. Look for what it misses/);
   match(
     text,
     /It already holds these lines:\nLine 1, what I ran and what I saw: \nLine 2, what I ran and what I saw: \nWrong, but not because of this card: \nProblems I found: \n/,
@@ -155,7 +160,7 @@ test('a review shows the whole change behind a bar, and ends with the two comman
 If a line is not true or you found a bug:    ./.cardcrew/crew changes birch-77aa
 Either way the answer holds your next job.`),
   );
-  ok(words(text) < 400);
+  ok(words(text) < 480, `${words(text)} words`);
   ok(!/longer than|asked for/.test(text));
 });
 test('a review names what is special about the change', () => {
@@ -191,6 +196,9 @@ It is the finished project. Change nothing: nothing is taken from here.
 To start it: node cli.js
 To look at: out/page.html
 To run something there: ./.cardcrew/crew run birch-77aa 'the command'
+To use it in a real browser:             ./.cardcrew/crew run birch-77aa 'npm start & ./.cardcrew/look http://localhost:$PORT "click Buy" "wait 2" picture'
+  It clicks and types like a person, saves pictures, and prints what the page says, its errors, and what is cut off or covered. Without steps it lists all of them.
+Several chats run the project at the same time. PORT is set to a free port there, so use it. If you start it in another way, take a port of your own, never the usual one.
 
 Do every step, like your user would:
   1. Run node cli.js 5 km m. It shows 5000 m.
@@ -203,4 +211,25 @@ Reading the code is not trying.
   );
   ok(text.endsWith('then ./.cardcrew/crew giveback birch-77aa'));
   ok(words(tryIt('birch-77aa', { ...feature, steps: [] })) < 250);
+});
+
+test('a job shows the whole wish, so that the part fits, and asks to look at the result', () => {
+  const wish = 'An idle game.\nRound toys, warm light.',
+    made = work(ME, { ...card, wish }, b),
+    seen = review('birch-77aa', { ...reviewed, wish }, b),
+    whole = /\n\nThe whole wish of your user\. This card is one part of it, so it has to fit:\n\| An idle game\.\n\| Round toys, warm light\.\n\n/;
+  match(made, whole);
+  match(seen, whole);
+  ok(!/whole wish of/.test(work(ME, card, b)));
+  match(made, /\nPassing tests are only half of it\. Before you hand in, use what you have made yourself, in the running project, the way your user would/);
+  match(made, /write down its three weakest points, improve them, and look again\. Do that at least twice/);
+  match(seen, /\nIf people will see what this card makes, start it, take a picture and look at it yourself\. Something that works but looks wrong, unfinished/);
+  match(seen, /\nThe card's own check has already passed, so do not run it again\./);
+  for (const text of [made, seen]) {
+    match(text, /\nSeveral chats run the project at the same time\. PORT is set to a free port there, so use it\./);
+    match(
+      text,
+      /\nTo use it in a real browser: +\.\/\.cardcrew\/crew run \S+ 'npm start & \.\/\.cardcrew\/look http:\/\/localhost:\$PORT "click Buy" "wait 2" picture'\n/,
+    );
+  }
 });

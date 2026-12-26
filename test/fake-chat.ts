@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NEXT, TRIED } from '../src/shared/texts.ts';
 import type { Site } from './site.ts';
 
 const TOOL = fileURLToPath(new URL('../src/cli/chat.ts', import.meta.url));
@@ -37,6 +38,8 @@ export interface Ways {
   plan?: (job: string) => string;
   /** What it writes about each line of a card or each step of a try. */
   evidence?: string;
+  /** It hands in without having tried anything. */
+  hasty?: boolean;
 }
 
 export class FakeChat {
@@ -77,11 +80,13 @@ export class FakeChat {
     return text;
   }
   /** A command with its name behind it. */
-  say(command: string, ...words: string[]): Promise<string> {
+  async say(command: string, ...words: string[]): Promise<string> {
+    if (command === 'submit' && !this.#ways.hasty) await this.tried();
     return this.run(command, this.me, ...words);
   }
   /** The app ends the command when this comes. */
   async cut(command: string, end: Promise<unknown>): Promise<string> {
+    if (command === 'submit') await this.tried();
     return (await runCrew(this.#root, [command, this.me], { end })).text;
   }
 
@@ -97,6 +102,13 @@ export class FakeChat {
   }
   async note(text: string): Promise<void> {
     await this.write({ [`.cardcrew/notes/${this.short}.md`]: text }, this.#ways.inside && this.#dir ? this.dir : this.#root);
+  }
+  /** Fills in what it has tried itself, unless that is written already. */
+  async tried(): Promise<void> {
+    const file = path.join(this.#root, '.cardcrew', 'notes', `${this.short}.md`),
+      note = await readFile(file, 'utf8').catch(() => '');
+    if (note.includes(`${TRIED}\n`)) await writeFile(file, note.replace(TRIED, `${TRIED}I ran it and it does what it says`));
+    else if (!note.includes(TRIED)) await writeFile(file, `${TRIED}I ran it and it does what it says\n${NEXT}${note}`);
   }
   noteFile(): Promise<string> {
     return readFile(path.join(this.#root, '.cardcrew', 'notes', `${this.short}.md`), 'utf8');

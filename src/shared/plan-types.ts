@@ -112,6 +112,8 @@ export interface Must {
   ideas?: number[];
   /** The commands in force. */
   commands?: Commands;
+  /** So many chats can build. */
+  builders?: number;
   /** The owner is away and lets plans count by themselves. */
   alone?: boolean;
 }

@@ -5,7 +5,7 @@ import { sideBySide } from '../shared/plan.ts';
 import type { Joined } from '../shared/plan-types.ts';
 import type { Given, More, Orders, Said, Slip } from './desk.ts';
 import type { Engine } from './engine.ts';
-import { forOthers, reasonIn, stepsWithout, verdictIn } from './notes.ts';
+import { forOthers, reasonIn, stepsWithout, triedIn, verdictIn } from './notes.ts';
 import { no, type FeatureRow, type JobKind, type Result } from './rows.ts';
 import { doneWhen } from './rules/done-when.ts';
 
@@ -97,6 +97,7 @@ export function orders(hands: Hands): Orders {
         return () => {
           const more = some({ kind: 'work', left, ignored, ...wrong?.more });
           if (wrong && has(chat, job)) return { about, try: round, result: slip(wrong.code), more };
+          if (!wrong && sha && !triedIn(text) && has(chat, job)) return { about, try: round, result: slip('UNTRIED'), more: { kind: 'work' } };
           // It is too late for that, so whatever there is is kept.
           if (wrong || !sha)
             return { about, try: round, result: sha ? engine.giveBack(chat, about, round, '', sha, now()) : no('STALE'), more: { kind: 'work' } };

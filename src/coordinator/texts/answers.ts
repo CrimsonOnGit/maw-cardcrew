@@ -1,9 +1,10 @@
 // What became of a command, and what a chat hears later about something it did.
 import { MOST_BYTES, type Trouble } from '../../shared/hand-in.ts';
 import { badPath, unstorable } from '../../shared/paths.ts';
+import { TRIED } from '../../shared/texts.ts';
 import type { Said } from '../desk.ts';
 import type { Told } from '../rows.ts';
-import { count, CREW, fitsInCommand, names, noteFile, run, type Others } from './common.ts';
+import { count, CREW, fitsInCommand, names, noteFile, run, runThis, type Others } from './common.ts';
 import { questioned, refused } from './plans.ts';
 
 export interface Around {
@@ -108,6 +109,8 @@ function notCarriedOut({ command, about, try: round = 0, result, more = {} }: Sa
         : '';
       return `Not handed in. Nothing has changed in ${dir} yet.${instead}\nWhen it is done, run: ${run('submit', me)}`;
     }
+    case 'UNTRIED':
+      return `Not handed in yet. Use what you have made yourself first, the way your user would, in the running project: ${runThis(me)}\nThen write into ${note}, behind "${TRIED.trim()}", what you did and what you saw. If there is nothing to use, write why.\nThen run: ${same}`;
     case 'TROUBLE':
       return `${not}. ${more.trouble!.map(inWords).join('\n')}\n${then}`;
     case 'UNREADABLE':

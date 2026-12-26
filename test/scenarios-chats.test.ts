@@ -371,3 +371,38 @@ test('files that somebody changed in the owner’s folder wait for the answer wh
   deepEqual(w.e.asks(5).edits, ['b.ts']);
   equal(code(w.e.whoseEdit(['c.ts'], true, 6)), 'NOT_OPEN');
 });
+
+// ---- the planner builds too ----
+
+test('a planner builds if there is more to do than the others can take, and plans first', () => {
+  const w = fresh('A', 'B');
+  w.chat('P', 'planner');
+  w.card('c1', ['a.ts']);
+  w.card('c2', ['b.ts']);
+  equal(w.e.next('P', 1).kind, 'wait', 'A and B can take both');
+  w.card('c3', ['c.ts']);
+  equal(cardIn(w.e.next('P', 2)), 'c1');
+  equal(cardIn(w.e.next('A', 3)), 'c2');
+  equal(cardIn(w.e.next('B', 3)), 'c3');
+});
+
+test('cards that cannot be open at the same time are no reason for the planner to build', () => {
+  const w = fresh('A');
+  w.chat('P', 'planner');
+  w.card('c1', ['a.ts']);
+  w.card('c2', ['a.ts']);
+  w.card('c3', ['b.ts'], { after: ['c1'] });
+  equal(w.e.next('P', 1).kind, 'wait');
+  equal(cardIn(w.e.next('A', 2)), 'c1');
+  w.card('c4', ['d.ts']);
+  equal(cardIn(w.e.next('P', 3)), 'c4', 'A is busy');
+});
+
+test('a planner does not build while the project is broken', () => {
+  const w = fresh('A');
+  w.chat('P', 'planner');
+  w.card('c1', ['a.ts'], { repair: 1 });
+  w.card('c2', ['b.ts'], { repair: 1 });
+  w.e.mainBroken('red', 1);
+  equal(w.e.next('P', 2).kind, 'wait');
+});

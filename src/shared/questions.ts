@@ -19,10 +19,15 @@ export function askAboutStages({ sent, news, must, warnings }: Work): void {
       `Under "later" there were ${before.length} lines for after this stage. Your plan leaves ${after.length || 'none'}. Gone: ${lost}. That is right only if this plan builds them. Otherwise write them again.`,
     );
   }
+  const builders = must.builders ?? 0;
+  if (builders > 1 && count > 2 * builders + 1)
+    warnings.push(
+      `This plan has ${count} cards for ${builders} chats. Every card costs a review, a test run and a merge, so many small ones take longer than one chat alone. Put together what makes one whole result, above all what something does and how it looks. Keep a card for itself only if it is at least 10 minutes of work, which is more than 400 lines.`,
+    );
   const leaves = after?.length ?? 0;
   if (must.first && (count > SIZE.firstCards || (count > SIZE.wholeCards && !leaves))) {
     warnings.push(
-      `This is the first plan for this goal, and it has ${count} cards${leaves ? '' : ' and leaves nothing for later'}. Plan a prototype first: the smallest version that works from start to finish, about 5 to ${SIZE.firstCards} cards. Your user tries it before the rest is planned. Put the rest under "later", one line per stage.`,
+      `This is the first plan for this goal, and it has ${count} cards${leaves ? '' : ' and leaves nothing for later'}. Plan a prototype first: the smallest version that works from start to finish, usually 3 to 8 cards. Your user tries it before the rest is planned. Put the rest under "later", one line per stage.`,
     );
   }
   if (must.first !== undefined && leaves && count < SIZE.smallCards) {

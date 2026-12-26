@@ -23,7 +23,11 @@ export function place(state: string, work: (job: Job) => Promise<string>): Side 
     before: async (command, chat) => {
       const job = jobOf(chat);
       if (!job) return {};
-      return { job, text: 'Problems I found: it does not say what it does', ...(command === 'submit' && job.kind === 'work' ? { sha: await work(job) } : {}) };
+      return {
+        job,
+        text: 'What I tried myself, and what I saw: it runs, and it says so\nFor the next chats: \nProblems I found: it does not say what it does',
+        ...(command === 'submit' && job.kind === 'work' ? { sha: await work(job) } : {}),
+      };
     },
     after: async (chat, { job }) => {
       if (job?.kind !== 'work' && job?.kind !== 'review') return;

@@ -4,7 +4,7 @@ import type { Db } from '../db.ts';
 import type { Answer, CardRow, ChatRow, Job, JobRow, JobKind, Told, Waiting } from '../rows.ts';
 import { settle } from './alone.ts';
 import { allPaths, behindClick, cardOf, hasDeclined, inEachOthersWay, isFree, lock, locksNow, touch, waitingCards, type Paths } from './cards.ts';
-import { hear, here, isLastReviewer, mayReview, mayWork, online, reviewsWaiting, tooManyReviews, type Member } from './crew.ts';
+import { hear, here, isLastReviewer, listens, mayReview, mayWork, online, reviewsWaiting, tooManyReviews, type Member } from './crew.ts';
 import { mayTry, untried } from './features.ts';
 import { nothingLeft, nothingYet, openIdeas, planWork, wontPlan } from './goals.ts';
 
@@ -42,7 +42,7 @@ function answer(db: Db, chat: ChatRow, now: number): Answer {
     db.run('update chats set idle_since = null, parked = 1 where id = ?', chat.id);
     return { kind: 'done' };
   }
-  if (chat.role === 'crew' && (broken || !tooManyReviews(db, crew))) {
+  if ((chat.role === 'crew' || (!broken && tooMuch(db, crew, now))) && (broken || !tooManyReviews(db, crew))) {
     const card = pickCard(db, chat.id, crew, now);
     if (card) return startWork(db, chat.id, card, now);
   }
@@ -119,6 +119,21 @@ function pickCard(db: Db, chat: string, crew: Member[], now: number): CardRow | 
     if (patient && (!free || (!inTheWay && others()))) reserved.push(mine);
   }
   return null;
+}
+
+/** Can more cards be open now than the chats without a job will take? Then the planner takes one too. */
+function tooMuch(db: Db, crew: Member[], now: number): boolean {
+  const idle = crew.filter((chat) => chat.role === 'crew' && !chat.busy && listens(chat, now)).length,
+    paths = allPaths(db),
+    locks = locksNow(db),
+    waiting = waitingCards(db),
+    together: Paths[] = [];
+  for (const { id } of db.all<CardRow>("select * from cards where state = 'ready' and held = 0 and own = 0 order by ord, rowid")) {
+    const mine = paths(id);
+    if (waiting.has(id) || !isFree(id, mine, locks) || together.some((other) => inEachOthersWay(mine, other))) continue;
+    together.push(mine);
+  }
+  return together.length > idle;
 }
 
 /** What a waiting chat is told. */

@@ -14,6 +14,8 @@ export interface Job {
   alone?: boolean;
   /** Variables that name places to look in. This one comes first. */
   places?: Record<string, string>;
+  /** Other variables. */
+  set?: Record<string, string>;
 }
 export interface State {
   state: 'waiting' | 'running' | 'passed' | 'failed' | 'timeout';
@@ -153,7 +155,7 @@ export class Runner {
     check.at = this.#now();
     const env = environment(this.#variables).then((all) => {
       const places = Object.entries(job.places ?? {}).map(([name, place]) => [name, [place, all[name]].filter(Boolean).join(path.delimiter)]);
-      return { ...all, CI: '1', ...Object.fromEntries(places) } as Record<string, string>;
+      return { ...all, ...job.set, CI: '1', ...Object.fromEntries(places) } as Record<string, string>;
     });
     check.command = startCommand(job.cmd, job.dir, env);
     let late = false;

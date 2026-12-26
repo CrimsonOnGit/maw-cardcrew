@@ -36,6 +36,10 @@ function cmdText({ node, tool }: Program): string {
   return `${letters}@"${forCmd(node)}" "${forCmd(tool)}" %*\r\n`;
 }
 
+/** `look`, the browser of the chats. It lies beside the program for `crew`. */
+const lookOf = (tool: string): string => path.join(path.dirname(tool), `look${path.extname(tool)}`);
+const lookText = ({ node, tool }: Program): string => `#!/bin/sh\nexec "${forSh(node)}" "${forSh(lookOf(tool))}" "$@"\n`;
+
 /** Writes a file only if it does not hold this text yet. */
 async function keepAs(file: string, text: string): Promise<void> {
   if ((await readFile(file, 'utf8').catch(() => null)) !== text) await writeWhole(file, text);
@@ -48,9 +52,11 @@ export async function launchersIn(dir: string, program: Program, where: Where): 
   await Promise.all([
     keepAs(path.join(place, 'crew'), shText(program)),
     keepAs(path.join(place, 'crew.cmd'), cmdText(program)),
+    keepAs(path.join(place, 'look'), lookText(program)),
+    keepAs(path.join(place, 'look.cmd'), cmdText({ ...program, tool: lookOf(program.tool) })),
     keepAs(path.join(place, 'where.json'), JSON.stringify(where)),
   ]);
-  await chmod(path.join(place, 'crew'), 0o755);
+  await Promise.all(['crew', 'look'].map((name) => chmod(path.join(place, name), 0o755)));
 }
 
 /** Lays out .cardcrew/ in the project, or puts back what is missing. Card folders that are there learn where the crew is now. */

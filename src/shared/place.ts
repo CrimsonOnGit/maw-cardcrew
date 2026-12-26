@@ -163,7 +163,7 @@ export class Place {
     if ('pictures' in open) await this.#copyPictures(open.pictures ?? []);
     if (!known) {
       for (const file of this.#notes(job).slice(1)) await rm(file, { force: true });
-      await writeWhole(this.#note(chat), open.kind === 'review' ? open.form : '');
+      await writeWhole(this.#note(chat), (open.kind === 'review' || open.kind === 'work') && open.form ? open.form : '');
       if (open.kind === 'plan') await writeWhole(this.#planFile(chat), open.file);
       job.at = Date.now();
     }

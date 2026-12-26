@@ -1,13 +1,14 @@
 // A desk with chats in front of it, without git and without a network. For the tests.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Desk, type Given, type Reply, type Side } from '../src/coordinator/desk.ts';
+import { NEXT, TRIED } from '../src/shared/texts.ts';
 import { orders } from '../src/coordinator/orders.ts';
 import type { Joined } from '../src/shared/plan-types.ts';
 import { nothing } from './plans.ts';
 import { World } from './world.ts';
 
 /** A note file that is good for everything: evidence for each line, a problem, and a reason. */
-export const NOTE = `${Array.from({ length: 9 }, (_, n) => `Line ${n + 1}: I ran it and saw what it says.`).join('\n')}\nProblems I found: it prints a stack trace`;
+export const NOTE = `${Array.from({ length: 9 }, (_, n) => `Line ${n + 1}: I ran it and saw what it says.`).join('\n')}\n${TRIED}I opened it and it shows 5 m\n${NEXT}\nProblems I found: it prints a stack trace`;
 
 /** What the PC of a chat remembers: the job in front of it, and the number of the last answer that it has read. */
 export class Chat {

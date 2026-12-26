@@ -2,6 +2,7 @@
 import type { Card, CardState, Commands, Feature, Must, Plan } from '../../shared/plan-types.ts';
 import type { Db } from '../db.ts';
 import type { CardRow, FeatureRow, JobRow, PlanRow } from '../rows.ts';
+import { buildersIn } from './crew.ts';
 import { laterOf, requestOf } from './goals.ts';
 
 /** As the planner sees them: a new check that no card has passed yet is there already. */
@@ -52,7 +53,10 @@ function mustOf(db: Db, job: JobRow): Must {
   if (request?.kind === 'report') must.report = true;
   if (request?.kind === 'goal') must.first = !!request.prototype;
   if (request?.kind === 'stage') must.later = laterOf(db, request.goal!).slice(1);
-  if (request?.kind === 'goal' || request?.kind === 'stage') must.ideas = JSON.parse(job.ideas) as number[];
+  if (request?.kind === 'goal' || request?.kind === 'stage') {
+    must.ideas = JSON.parse(job.ideas) as number[];
+    must.builders = buildersIn(db);
+  }
   return must;
 }
 

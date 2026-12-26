@@ -55,6 +55,8 @@ interface CardText {
   bug?: Bug;
   /** The words with which the bug was reported. The program adds them, not the planner. */
   said?: Report;
+  /** The words of the owner that this card is a part of. */
+  wish?: string;
 }
 interface Note {
   who: string;
@@ -85,6 +87,18 @@ export interface ReviewCard extends CardText {
 }
 
 const pictures = (files: string[]): string => files.map((file) => `.cardcrew/pictures/${file}`).join(', ');
+
+const wishText = ({ wish }: CardText, others: Others): string =>
+  wish ? `\n\nThe whole wish of your user. This card is one part of it, so it has to fit:\n${others(wish, '')}` : '';
+
+/** Two that run it at the same time would be in each other's way. */
+const PORT =
+  'Several chats run the project at the same time. PORT is set to a free port there, so use it. If you start it in another way, take a port of your own, never the usual one.';
+/** There is a browser for every chat, whatever its app can do. */
+const browser = (me: string): string =>
+  `To use it in a real browser:             ${CREW} run ${me} 'npm start & ./.cardcrew/look http://localhost:$PORT "click Buy" "wait 2" picture'\n  It clicks and types like a person, saves pictures, and prints what the page says, its errors, and what is cut off or covered. Without steps it lists all of them.`;
+const LOOK =
+  'Passing tests are only half of it. Before you hand in, use what you have made yourself, in the running project, the way your user would: click it, run it, play it. If people will see or hear it, take a picture and look at it, compare it with the whole wish, write down its three weakest points, improve them, and look again. Do that at least twice, and hand in only what you would be proud to show.';
 
 /** working: for the chat that repairs it. */
 function bugText({ bug, said }: CardText, others: Others, working: boolean): string {
@@ -124,7 +138,7 @@ export function work(me: string, card: WorkCard, others: Others): string {
   return `JOB for ${short(me)}: card ${id}, ${card.title}
 
 Goal: ${card.goal}
-What it is good for: ${card.context}${change.length > 5 ? together : ''}${bugText(card, others, true)}
+What it is good for: ${card.context}${change.length > 5 ? together : ''}${wishText(card, others)}${bugText(card, others, true)}
 
 Your folder: ${dir}
 It is a full copy of the project. Work only there.${saved}${behind}
@@ -136,12 +150,16 @@ Keep new files under about 300 lines, one topic each. Do not split a file unless
 Done when:
 ${numbered(card.done_when)}${proof ? `\nProof that the whole feature works, run before it is added to the project:\n  ${proof.run}   must show: ${proof.expect}` : ''}${before.length ? `\n\nFrom cards this one builds on:\n${before.map((note) => others(`${note.card} (${note.who}): ${note.text}`)).join('\n')}` : ''}${notes.length ? `\n\nNotes from earlier tries:\n${notes.map((note) => others(`${note.who}: ${note.text}`)).join('\n')}` : ''}
 
+${LOOK}
+
 To test it:                              ${run('check', me)}
 To run anything else in your folder:     ${runThis(me)}
+${browser(me)}
 When it is finished:                     ${run('submit', me)}   (the answer holds your next job)
 To change a file that is not listed:     ${run('need', me)} path/of/the/file
+${PORT}
 If it cannot be done: write the reason into ${noteFile(me)}, then run ${run('giveback', me)}
-If the next chats must know something (a name, a format, a surprise), write it into the same file before you submit.`;
+Before you submit, write into ${noteFile(me)} what you tried and what you saw. If the next chats must know something (a name, a format, a surprise), write it there too.`;
 }
 
 /** The lines that a reviewer fills in. */
@@ -157,11 +175,13 @@ export function review(me: string, card: ReviewCard, others: Others): string {
   return `REVIEW for ${short(me)}: card ${id}, ${card.title} (made by ${author})
 
 Goal: ${card.goal}
-What it is good for: ${card.context}${bugText(card, others, false)}
+What it is good for: ${card.context}${wishText(card, others)}${bugText(card, others, false)}
 
 Folder with the finished work: ${dir}
 Look and test there. Changes you make in it are thrown away.
 To run something there: ${runThis(me)}
+${browser(me)}
+${PORT}
 
 Done when:
 ${numbered(card.done_when)}${proof ? `\nProof that the whole feature works: ${proof.run}   must show: ${proof.expect}` : ''}
@@ -169,8 +189,9 @@ ${numbered(card.done_when)}${proof ? `\nProof that the whole feature works: ${pr
 The whole change of this card:
 ${barOnly(diff.trimEnd())}${cut ? `\n... (cut; the rest is in ${dir}.diff)` : ''}${added.length ? `\nIt got these files later, because it asked for them: ${names(added)}` : ''}${long.map(({ path, lines }) => `\nThis card made ${path} longer than 500 lines (${lines}). That alone is no reason to send it back.`).join('')}
 
-The card's own check has already passed, so look for what it misses: wrong results, missing cases, tests that prove nothing, a change that was not carried through to every place that needs it.${card.bug ? '\nCheck that the cause of the bug is gone and not only what one sees, and that the new test would fail without the repair.' : ''}
-Test every "done when" line yourself. If something else in the project is wrong, for example a test that fails without this card too, write it down as well: your planner hears of it. Then fill in your note file ${noteFile(me)}. It already holds these lines:
+The card's own check has already passed, so do not run it again. Look for what it misses: wrong results, missing cases, tests that prove nothing, a change that was not carried through to every place that needs it.${card.bug ? '\nCheck that the cause of the bug is gone and not only what one sees, and that the new test would fail without the repair.' : ''}
+If people will see what this card makes, start it, take a picture and look at it yourself. Something that works but looks wrong, unfinished or as if it did not belong there is a problem too: say exactly what should change.
+Test every "done when" line yourself. If you cannot do one, for example because you cannot look at a window, write: NOT TRIED: why. If something else in the project is wrong, for example a test that fails without this card too, write it down as well: your planner hears of it. Then fill in your note file ${noteFile(me)}. It already holds these lines:
 ${form(card.done_when.length)}
 
 If every line is true and you found no bug:  ${run('approve', me)}
@@ -195,6 +216,8 @@ What it should do: ${say}
 Your folder: ${dir}
 It is the finished project. Change nothing: nothing is taken from here.${feature.run ? `\nTo start it: ${feature.run}` : ''}${open ? `\nTo look at: ${open}` : ''}
 To run something there: ${runThis(me)}
+${browser(me)}
+${PORT}
 
 Do every step, like your user would:
 ${numbered(steps)}

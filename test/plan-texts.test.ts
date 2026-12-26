@@ -22,6 +22,7 @@ const bare: PlanScene = {
   ids: [],
   modules: [],
   elsewhere: [],
+  builders: 0,
 };
 const full: PlanScene = {
   ...bare,
@@ -68,6 +69,15 @@ test('a goal: a prototype first, unless the owner wants none', () => {
   );
 });
 
+test('the planner knows how many chats can build, and is told to make few big cards', () => {
+  match(planText(ME, goal, { ...bare, builders: 4 }, b), /\n\n4 chats can build at the same time\. /);
+  match(planText(ME, goal, { ...bare, builders: 1 }, b), /\n\nThe crew is not complete yet, so plan for 4 chats that build at the same time\. /);
+  ok(!/chats can build/.test(planText(ME, goal, bare, b).split('How to cut the work')[0]!));
+  match(CUT, /A chat writes 200 lines with their tests in about 4 minutes/);
+  match(CUT, /one card builds one visible thing completely: what it does, how it looks, how one gets it, and its place in the running product/);
+  match(CUT, /an empty file for each of them/);
+});
+
 test('pictures of a goal, and what reviewers have seen elsewhere', () => {
   const text = planText(ME, { ...goal, pictures: ['a.png'] }, { ...bare, elsewhere: [{ card: 'C02', who: 'maple', text: 'The clock is wrong.' }] }, b);
   match(text, /\n {2}\| For units\.\nPictures: \.cardcrew\/pictures\/a\.png\n/);
@@ -96,7 +106,7 @@ test('every planning job ends with its command, names the file, and stays short'
     ok(text.includes('C:/Users/Max/My Project'), about.kind);
     ok(text.includes("Your user's PC writes 1.234,50"), about.kind);
     const said = text.split('\n').filter((line) => !/^ *\|/.test(line));
-    ok(words(said.join('\n')) < 800, `${about.kind}: ${words(said.join('\n'))} words`);
+    ok(words(said.join('\n')) < 950, `${about.kind}: ${words(said.join('\n'))} words`);
     ok(!/\n\n\n|undefined/.test(text), about.kind);
   }
 });

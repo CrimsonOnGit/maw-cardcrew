@@ -2,6 +2,7 @@
 import { deepEqual } from 'node:assert/strict';
 import path from 'node:path';
 import { Coordinator, type Settings } from '../src/coordinator/coordinator.ts';
+import { TRIED } from '../src/shared/texts.ts';
 import type { Given } from '../src/coordinator/desk.ts';
 import { addCard, type NewCard } from '../src/coordinator/rules/cards.ts';
 import { chatKey } from '../src/shared/state.ts';
@@ -94,7 +95,7 @@ export class Chat {
     this.key = key;
   }
   async say(command: string, given: Given = {}): Promise<any> {
-    this.#site.given.set(this.id, given);
+    this.#site.given.set(this.id, { text: `${TRIED}I ran it and saw it work`, ...given });
     const said: Said = await ask(this.#site.c.port, `/v1/${command}`, { key: this.key, body: { project: this.#site.c.project, seen: this.seen } });
     if (said.status !== 200) throw new Error(`${said.status} ${JSON.stringify(said.body)}`);
     this.seen = said.body.no;

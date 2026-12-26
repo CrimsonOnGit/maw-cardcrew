@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import type { Reply, Said } from '../src/coordinator/desk.ts';
 import { doneWhen } from '../src/coordinator/rules/done-when.ts';
 import type { Joined } from '../src/shared/plan-types.ts';
+import { NEXT, TRIED } from '../src/shared/texts.ts';
 import { brief, DeskWorld, NOTE, type Chat } from './desk.ts';
 import { feature, joined, planned } from './world.ts';
 
@@ -53,12 +54,22 @@ test('trouble with work for a card that is lost meanwhile: it is kept, and nobod
 
 test('the note of a chat goes to the next ones, and what stays behind is part of the answer', async () => {
   const { d, a } = await working();
-  a.text = 'dates are kept as text';
+  a.text = `${TRIED}I looked at it, 5 m\n${NEXT}dates are kept as text`;
   a.more = { left: ['b.js'], ignored: ['x.log'] };
   const answer = await a.submit('w1');
   equal(brief(answer), 'submit C1, in C1, wait cards');
   deepEqual(said(answer).more, { kind: 'work', left: ['b.js'], ignored: ['x.log'] });
   equal(d.noted.at(-1), 'dates are kept as text');
+});
+
+test('nothing is handed in before its chat has used it itself', async () => {
+  const { d, a } = await working();
+  a.text = 'dates are kept as text';
+  equal(brief(await a.submit('w1')), 'submit C1 UNTRIED, work C1');
+  equal(d.w.job('C1')!.checking, 0);
+  equal(brief(await a.say('check')), 'check C1, passed C1, work C1', 'its check may run any time');
+  a.text = `${TRIED}there is nothing to use, it is only a table`;
+  equal(brief(await a.submit('w1')), 'submit C1, in C1, wait cards');
 });
 
 test('the check that a chat asks for: also if nothing has changed, but not without a command', async () => {

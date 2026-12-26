@@ -48,7 +48,7 @@ test(
     await put(at(p, 'notes'), { 'maple.md': 'from the last job\n' });
     await give(place, await work(p, ['a.txt']));
     equal(await read(at(p, 'work', 'C1-1'), 'a.txt'), 'one\ntwo\n');
-    deepEqual((await readdir(at(p, 'work', 'C1-1', '.cardcrew'))).sort(), ['crew', 'crew.cmd', 'notes', 'where.json']);
+    deepEqual((await readdir(at(p, 'work', 'C1-1', '.cardcrew'))).sort(), ['crew', 'crew.cmd', 'look', 'look.cmd', 'notes', 'where.json']);
     equal(await read(at(p, 'notes'), 'maple.md'), '');
     equal(await git(at(p, 'work', 'C1-1'), 'status', '--porcelain', '--untracked-files=all'), '');
     equal(await git(p.root, 'status', '--porcelain', '--untracked-files=all'), '');

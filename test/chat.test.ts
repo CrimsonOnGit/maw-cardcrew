@@ -7,6 +7,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import type { Settings } from '../src/coordinator/coordinator.ts';
+import { workForm } from '../src/shared/texts.ts';
 import { shell as realShell } from '../src/shared/shell.ts';
 import { CHECK, fine, wrong } from './crew.ts';
 import { soon } from './desk.ts';
@@ -29,6 +30,9 @@ const whole =
 /** How long the long check takes. */
 const SECONDS = process.env.LONG ? 600 : 5;
 const LINES = { done_when: ['node check.js prints ok', 'run() exists'], goal: 'Add a part.', context: 'It is needed.' };
+
+/** What a chat reads if it hands in without having used its own work. */
+const UNTRIED = /^Not handed in yet\. Use what you have made yourself first, [^]*\n\nJOB for \w+: card C1,/;
 
 describe('chats and their command', { concurrency: 4, timeout: (SECONDS + 180) * 1000 }, () => {
   test(
@@ -141,6 +145,21 @@ describe('chats and their command', { concurrency: 4, timeout: (SECONDS + 180) *
       );
       equal(await read(site.p.root, '.cardcrew/work/C1-2/feat/a.js'), wrong);
       match(await maple.say('submit'), /^You have no card open\.\n\n/);
+    }),
+  );
+
+  test(
+    'a chat has to use its own work before it can hand it in, and its note file has a line for that',
+    whole(async (site) => {
+      site.card('C1', ['feat/a.js']);
+      const maple = await FakeChat.join(site, { hasty: true });
+      await maple.say('next');
+      equal(await maple.noteFile(), workForm());
+      await maple.write({ 'feat/a.js': fine }, path.join(site.p.root, '.cardcrew/work/C1-1'));
+      match(await maple.say('submit'), UNTRIED);
+      await maple.note((await maple.noteFile()).replace('saw: ', 'saw: 5 km gives 5000 m'));
+      ok(!UNTRIED.test(await maple.say('submit')));
+      await site.until(() => site.state_('C1') === 'review');
     }),
   );
 

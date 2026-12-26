@@ -3,6 +3,7 @@ import type { Open } from '../../shared/open.ts';
 import type { Bug } from '../../shared/plan-types.ts';
 import type { Db } from '../db.ts';
 import type { CardRow, ChatRow, FeatureRow, PlanBody, PlanRow } from '../rows.ts';
+import { workForm } from '../../shared/texts.ts';
 import { cardOf } from '../rules/cards.ts';
 import { doneWhen, upstream } from '../rules/done-when.ts';
 import { requestOf } from '../rules/goals.ts';
@@ -16,6 +17,7 @@ const folder = (held: Held): string => `.cardcrew/work/${held.what}-${held.try}`
 /** What every job about a card says. */
 function basics(db: Db, card: CardRow) {
   const { id, title, goal, context, proof_cmd: run, proof_text: expect, bug } = card,
+    wish = wishOf(db, card),
     said = bug ? reportOf(db, id) : undefined;
   return {
     id,
@@ -26,7 +28,16 @@ function basics(db: Db, card: CardRow) {
     ...(run ? { proof: { run, expect } } : {}),
     ...(bug ? { bug: JSON.parse(bug) as Bug } : {}),
     ...(said ? { said } : {}),
+    ...(wish ? { wish } : {}),
   };
+}
+
+const WISH = 6000;
+/** What the owner has asked for in the first place, and what they wanted to change with this stage. */
+function wishOf(db: Db, { of_goal, request }: CardRow): string {
+  const asked = [of_goal, request].map((id) => (id === null ? undefined : requestOf(db, `request:${id}`))),
+    texts = asked.flatMap((entry) => (entry && ['goal', 'stage'].includes(entry.kind) && entry.text.trim() ? [entry.text.trim()] : []));
+  return cut([...new Set(texts)].join('\n\n'), WISH);
 }
 
 /** The words with which the fault was reported that this card repairs. A card that took over from another one has them from there. */
@@ -126,6 +137,7 @@ export async function workOn({ db, vault, sight }: Scene, chat: string, held: He
       when,
       protected: names,
       lines,
+      form: workForm(),
       pictures: known.said?.pictures ?? [],
     },
   };

@@ -21,6 +21,9 @@ export const here = (db: Db, now: number): Member[] =>
 /** Everybody the owner could still reach, the one seen last first. */
 export const known = (db: Db, now: number): Member[] => db.all<Member>(`${FROM} (busy or ${NEAR}) order by c.seen desc, c.rowid`, now - TIMES.pcAway);
 
+/** All chats that can build. A planner does, if there is more to do than the others can take. */
+export const buildersIn = (db: Db): number => db.count('select count(*) from chats where gone = 0 and removed = 0');
+
 /** Will ask again by itself. */
 export const listens = (chat: Member, now: number): boolean => !!chat.busy || (!chat.parked && chat.seen >= now - TIMES.listening);
 

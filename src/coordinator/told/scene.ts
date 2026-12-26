@@ -32,4 +32,4 @@ export function nameOf(db: Db, chat: string | null): string {
 
 const LONGEST = 3000;
 /** A very long note is cut, or a job would be all notes. */
-export const cut = (text: string): string => (text.length > LONGEST ? `${text.slice(0, LONGEST).toWellFormed()} ...` : text);
+export const cut = (text: string, longest = LONGEST): string => (text.length > longest ? `${text.slice(0, longest).toWellFormed()} ...` : text);

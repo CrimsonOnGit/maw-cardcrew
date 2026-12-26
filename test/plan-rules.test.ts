@@ -127,7 +127,7 @@ test('protected files and commands are listed for the owner', () => {
 });
 
 test('files that git ignores are a warning', () => {
-  const result = check(planOf([card('A', ['dist/a.js', 'src/new/'])]), {}, { ignored: ['dist/', 'src/new/cache/'] });
+  const result = check(planOf([card('A', ['dist/a.js', 'src/new/', 'a.js', 'b.js', 'c.js'])]), {}, { ignored: ['dist/', 'src/new/cache/'] });
   assert.deepEqual(
     [result.problems, result.warnings],
     [

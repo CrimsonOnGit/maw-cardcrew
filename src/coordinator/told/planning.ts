@@ -6,6 +6,7 @@ import { elsewhereIn } from '../notes.ts';
 import { planFileFor } from '../example-plan.ts';
 import type { CardRow, FeatureRow, PlanBody, PlanRow } from '../rows.ts';
 import { UNFINISHED } from '../rules/cards.ts';
+import { buildersIn } from '../rules/crew.ts';
 import { laterOf, requestOf } from '../rules/goals.ts';
 import { commandsNow, planInForce } from '../rules/plan-job.ts';
 import type { PlanAbout, PlanScene } from '../texts/plans.ts';
@@ -50,6 +51,7 @@ export async function planningOf(scene: Scene, held: Held, writes: string): Prom
     ids: cards.map(({ id }) => id),
     modules: [...new Set(cards.map(({ module }) => module))].filter(Boolean),
     elsewhere: elsewhereOf(db),
+    builders: about.kind === 'goal' || about.kind === 'stage' ? buildersIn(db) : 0,
   };
   const long = [...(await sight.long(await vault.main()))].sort((a, b) => b[1] - a[1]).slice(0, LONG_FILES);
   around.long = long.map(([file, lines]) => {

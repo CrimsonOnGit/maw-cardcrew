@@ -122,17 +122,17 @@ t('a finish card cannot be dropped alone', has(join(old, { drop: ['C'] }, states
 const files = ['src/app.js', 'src/save/read.js', 'src/save/write.js', 'src/save/format.js', 'index.html', 'README.md'];
 const F = (cards: Loose[], more: Loose = {}): Loose => ({
   features: [{ id: 'f', title: 'F', finish: 'Z', try: TRY }],
-  cards: [...cards, card('Z', ['z.js', 'z/1.js', 'z/2.js', 'z/3.js', 'z/4.js'], { proof: PROOF })],
+  cards: [...cards, card('Z', ['z.js', ...[1, 2, 3, 4, 5, 6, 7].map((n) => `z/${n}.js`)], { proof: PROOF })],
   ...more,
 });
 const many = (n: number, d = 'new') => Array.from({ length: n }, (_, i) => `${d}/${i}.js`);
 const go = (cards: Loose[], more?: Loose, lines?: Record<string, number>) => join(none, F(cards, more), states({}), {}, files, lines);
-t('five files on a card are fine', go([card('A', many(5))]).warnings.length === 0);
+t('eight files on a card are fine', go([card('A', many(8))]).warnings.length === 0);
 {
-  const r = go([card('A', many(7))]);
-  t('six to eight files: a question, not a refusal', r.problems.length === 0 && /A changes 7 files/.test(r.warnings.join()));
+  const r = go([card('A', many(11))]);
+  t('nine to twelve files: a question, not a refusal', r.problems.length === 0 && /A changes 11 files/.test(r.warnings.join()));
 }
-t('nine files need a reason', has(go([card('A', many(9))]), /A changes 9 files.*"why"/));
+t('thirteen files need a reason', has(go([card('A', many(13))]), /A changes 13 files.*"why"/));
 {
   const r = go([card('A', many(14), { why: 'One system: save format, reader, writer, migration and their tests' })]);
   t(
@@ -300,7 +300,7 @@ t(
 );
 t('only a plan that names later stages changes them', go([card('A', ['a.js'])]).later === null);
 {
-  const r = go([card('A', many(9), { why: 'x' })], {}, {});
+  const r = go([card('A', many(13), { why: 'x' })], {}, {});
   t('a useless reason does not silence the question', r.problems.length === 0 && /Your reason: x\. Keep it if that is one system/.test(r.warnings.join()));
 }
 {
@@ -475,7 +475,7 @@ t('only a plan that names later stages changes them', go([card('A', ['a.js'])]).
     'three in a row are named together, as long as they stay small',
     /^A, B and C can only/.test(ask(F2([card('A', ['a.js']), card('B', ['b.js'], { after: ['A'] }), card('C', ['c.js'], { after: ['B'] })])).join()),
   );
-  t('large ones are left alone', ask(F2([card('A', many(4)), card('B', ['b.js', 'c.js'])])).length === 0);
+  t('large ones are left alone', ask(F2([card('A', many(7)), card('B', ['b.js', 'c.js'])])).length === 0);
   t(
     'so are cards that others can run beside',
     ask(F2([card('A', ['a.js']), card('B', ['b.js'], { after: ['A'] }), card('C', ['c.js'], { after: ['A'] }), card('D', many(5), {})])).length === 0,
@@ -613,6 +613,8 @@ t(
       !/prototype/.test(ask_(8, {}, { first: true })) &&
       !/prototype/.test(ask_(12, {}, { first: false })),
   );
+  const crowd = (n: number, builders: number): boolean => /cards for \d+ chats/.test(ask_(n, {}, { builders }));
+  t('many more cards than the chats can take are asked about once', crowd(10, 4) && !crowd(9, 4) && !crowd(10, 1) && !crowd(10, 0));
   t(
     'a small plan that leaves something for later is asked whether anybody wanted it',
     /Did your user ask for it/.test(ask_(2, { later: ['Dark colors'] }, { first: true })) &&

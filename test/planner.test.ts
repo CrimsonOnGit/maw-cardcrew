@@ -62,13 +62,13 @@ describe('planning', { concurrency: 3, timeout: 180_000 }, () => {
         birch = await FakeChat.join(site);
       goal(site);
       await cedar.say('next');
-      const plan = JSON.parse(small(['a.js', 'b.js', 'c.js', 'd.js', 'e.js', 'f.js', 'g.js']));
+      const plan = JSON.parse(small(['a.js', 'b.js', 'c.js', 'd.js', 'e.js', 'f.js', 'g.js', 'h.js', 'i.js']));
       plan.features.push({ ...plan.features[0], id: 'g', title: 'Weights', finish: 'C2' });
-      plan.cards.push(card('C2', ['h.js'], { feature: 'g', check: CHECK, proof: PROOF }));
+      plan.cards.push(card('C2', ['other.js'], { feature: 'g', check: CHECK, proof: PROOF }));
       await cedar.write({ [planOf(cedar)]: JSON.stringify(plan) }, site.p.root);
       match(
         await cedar.say('plan'),
-        /^Not sent yet\. Look at these once more:\n {2}1\. C1 changes 7 files\. [^]*\nIf they are right as they are, run the same command again\./,
+        /^Not sent yet\. Look at these once more:\n {2}1\. C1 changes 9 files\. [^]*\nIf they are right as they are, run the same command again\./,
       );
       const sent = await cedar.say('plan');
       ok(!/^Not sent/.test(sent));
@@ -118,6 +118,10 @@ describe('planning', { concurrency: 3, timeout: 180_000 }, () => {
       await job;
       let review = await cedar.say('next');
       while (!review.startsWith('REVIEW')) review = await cedar.say('next');
+      // The steps of the feature are the last lines. Whoever cannot do them leaves the try to later.
+      const steps = (plan.features[0].try.steps as string[]).length,
+        lines = (await cedar.noteFile()).match(/^Line \d+.*: $/gm)!;
+      for (const line of lines.slice(-steps)) await cedar.note((await cedar.noteFile()).replace(line, `${line}NOT TRIED: not now`));
       await cedar.note((await cedar.noteFile()).replace(/: $/gm, ': I ran it, and it printed ok 1').replace(/Problems.*/, 'Problems I found: '));
       match(await cedar.say('approve'), /^Your review is recorded\./);
       await site.until(() => site.state_('C1') === 'done');

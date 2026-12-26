@@ -2,6 +2,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Card } from '../src/shared/plan-types.ts';
+import { doneWhen } from '../src/coordinator/rules/done-when.ts';
 import { M, cardIn, code, feature, fresh, heard, joined, note, planned, type PlanParts, type World } from './world.ts';
 
 /** A crew and one built feature with one card, made by A and reviewed by B. */
@@ -377,4 +378,52 @@ test('while the crew is paused, nothing counts by itself', () => {
   equal(w.e.asks(5).plan, 1);
   w.e.pause(false, 6);
   equal(w.e.asks(7).plan, null);
+});
+
+test('who reviews the last card of a feature goes through its steps, so no second chat has to', async () => {
+  const w = fresh('A', 'B', 'C'),
+    steps = ['Open the list.', 'Add a line.'],
+    entry = feature('entry', 'a2');
+  w.plan(
+    '',
+    [
+      planned('a1', ['a.ts'], { feature: 'entry', done_when: ['x'] }),
+      planned('a2', ['b.ts'], { feature: 'entry', after: ['a1'], done_when: ['y'], proof: { run: 'p', expect: 'q' } }),
+    ],
+    1,
+    {
+      features: [{ ...entry, try: { ...entry.try, steps } }],
+    },
+  );
+  deepEqual(doneWhen(w.e.db, 'a1'), ['x']);
+  await w.build('a1', 2);
+  const lines = doneWhen(w.e.db, 'a2');
+  deepEqual(lines.slice(-2), ['As your user does it, in the running product: Open the list.', 'As your user does it, in the running product: Add a line.']);
+  const work = w.e.next('A', 3);
+  ok(work.kind === 'work');
+  w.handIn('A', 'a2', 1, w.repo.commit(), 3);
+  const job = w.e.next('B', 4);
+  ok(job.kind === 'review');
+  const note = lines.map((_, n) => `Line ${n + 1}, what I ran and what I saw: ${n < lines.length - 2 ? 'I ran it, fine' : `did step ${n}, saw it`}`).join('\n');
+  w.e.judge('B', 'a2', job.try, job.sha, 'approve', note, 5);
+  await w.land(6);
+  equal(w.feature('entry').state, 'try', 'it goes to the owner at once');
+  equal(w.feature('entry').tried_by, 'B');
+  equal(w.feature('entry').tried_text, `Step 1: did step ${lines.length - 2}, saw it\nStep 2: did step ${lines.length - 1}, saw it`);
+  const answer = w.e.next('C', 7);
+  equal(answer.kind === 'wait' && answer.why, 'trying');
+});
+
+test('a step that the reviewer could not do is left to another chat', async () => {
+  const w = fresh('A', 'B', 'C');
+  w.plan('', [planned('a1', ['a.ts'], { feature: 'entry' })], 1, { features: [feature('entry', 'a1')] });
+  w.e.next('A', 2);
+  w.handIn('A', 'a1', 1, w.repo.commit(), 2);
+  const job = w.e.next('B', 3);
+  ok(job.kind === 'review');
+  const note = doneWhen(w.e.db, 'a1').map((_, n) => `Line ${n + 1}, what I ran and what I saw: NOT TRIED: I have no window`);
+  w.e.judge('B', 'a1', job.try, job.sha, 'approve', note.join('\n'), 4);
+  await w.land(5);
+  equal(w.feature('entry').state, 'test');
+  equal(w.e.next('C', 6).kind, 'test');
 });

@@ -1,7 +1,8 @@
 // What a chat has written into its note file: is there evidence for each line, and a reason?
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { elsewhereIn, forOthers, reasonIn, stepsWithout, verdictIn } from '../src/coordinator/notes.ts';
+import { elsewhereIn, forOthers, reasonIn, stepsWithout, triedIn, verdictIn } from '../src/coordinator/notes.ts';
+import { workForm } from '../src/shared/texts.ts';
 import { form } from '../src/coordinator/texts/jobs.ts';
 
 test('a form that is still empty has no evidence and no reason', () => {
@@ -50,4 +51,19 @@ test('what the next chats should know is short, and a few letters are nothing', 
   equal(forOthers(' ok \n'), '');
   equal(forOthers('dates are kept as text\n'), 'dates are kept as text');
   equal(forOthers('x'.repeat(900)).length, 500);
+});
+
+test('what a chat has tried itself, and what it leaves for the next ones', () => {
+  const form = workForm();
+  equal(triedIn(form), '');
+  equal(forOthers(form), '');
+  equal(reasonIn(form), '');
+  const note = form.replace('saw: ', 'saw: I bought a tank.\nIt drove over\ntwo of them.').replace('chats: ', 'chats: tanks live in units.js');
+  equal(triedIn(note), 'I bought a tank.\nIt drove over\ntwo of them.');
+  equal(forOthers(note), 'tanks live in units.js');
+  equal(triedIn(form.replace('saw: ', 'saw: ok')), '', 'that says nothing');
+  equal(triedIn('the format is a, b'), '');
+  equal(forOthers('the format is a, b'), 'the format is a, b');
+  equal(forOthers(`the format is a, b\n${form}`), 'the format is a, b');
+  equal(reasonIn(`It needs another file.\n${form}`), 'It needs another file.');
 });

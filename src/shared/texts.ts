@@ -3,6 +3,11 @@
 /** maple-8f2a: maple */
 export const short = (name: string): string => name.replace(/-[0-9a-f]{4}$/, '');
 
+/** The lines that a chat fills in before it hands in a card. */
+export const TRIED = 'What I tried myself, and what I saw: ';
+export const NEXT = 'For the next chats: ';
+export const workForm = (): string => `${TRIED}\n${NEXT}\n`;
+
 /** So much of an output is shown. */
 const SHOWN = 3000;
 

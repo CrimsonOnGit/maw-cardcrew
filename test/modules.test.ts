@@ -87,6 +87,7 @@ test('the planner hears the names that exist', async () => {
       long: [],
       ids: ['C1'],
       elsewhere: [],
+      builders: 0,
     },
     text = (modules: string[]): string =>
       planText('cedar-1234', { kind: 'goal', goal: 'g', prototype: true, pictures: [] }, { ...scene, modules }, (one) => one);

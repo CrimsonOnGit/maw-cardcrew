@@ -2,8 +2,8 @@ import { fold, foldedClash, covers, named } from './paths.ts';
 import type { Card, CardState, Project, Shared, Wanted } from './plan-types.ts';
 
 export const SIZE = {
-  warnFiles: 5, // more files on a card are asked about once
-  askFiles: 8, // more need a reason
+  warnFiles: 8, // more files on a card are asked about once
+  askFiles: 12, // more need a reason
   maxFiles: 20, // more existing files are refused
   longFile: 500,
   contested: 3, // so many cards on one file need an answer
@@ -12,7 +12,7 @@ export const SIZE = {
   maxCards: 60,
   firstCards: 15, // more cards in a first plan are asked about once
   wholeCards: 10, // the same, if the plan leaves nothing for later
-  smallCards: 5,
+  smallCards: 3,
 };
 
 const LOCK_FILE = /(^|\/)(go\.sum|bun\.lockb|[^/]+\.lock)$/i;

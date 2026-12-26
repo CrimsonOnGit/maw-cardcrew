@@ -20,6 +20,12 @@ export function verdictIn(note: string, lines: number): { missing: number[]; pro
   return { missing, problems: (/Problems I found[^:\n]*:([\s\S]*)$/i.exec(text)?.[1] ?? '').trim() };
 }
 
+/** The evidence for the last lines of a review, one text for each. */
+export function lastLines(note: string, count: number): string[] {
+  const all = [...clean(note).matchAll(/(?:^|\n)[^\S\n]*\**Line (\d+)\b[^:\n]*:([\s\S]*?)(?=\n\s*\**(?:Line \d+|Wrong, but not|Problems I found)|$)/gi)];
+  return count ? all.slice(-count).map((found) => found[2]!.trim()) : [];
+}
+
 /** What a reviewer has seen that belongs to another card. '' if there is nothing. */
 export function elsewhereIn(note: string): string {
   const found = (/Wrong, but not because of this card[^:\n]*:([\s\S]*?)(?=\n\s*\**(?:Line \d+|Problems I found)|$)/i.exec(clean(note))?.[1] ?? '').trim();
@@ -29,7 +35,10 @@ export function elsewhereIn(note: string): string {
 /** '' if there is none. The empty lines of a form are none. */
 export function reasonIn(note: string): string {
   const text = clean(note)
-    .replace(/^[^\S\n]*(?:Line \d+[^:\n]*:[^\S\n]*$|Line \d+, what I ran and what I saw:|Wrong, but not because of this card:|Problems I found:)/gm, '')
+    .replace(
+      /^[^\S\n]*(?:Line \d+[^:\n]*:[^\S\n]*$|Line \d+, what I ran and what I saw:|What I tried myself, and what I saw:|For the next chats:|Wrong, but not because of this card:|Problems I found:)/gm,
+      '',
+    )
     .trim();
   return text.length < ENOUGH ? '' : text;
 }
@@ -52,8 +61,18 @@ export function stepsWithout(note: string, steps: number): number[] {
   return all.slice(lines.filter(says).length);
 }
 
+const TRIED = /(?:^|\n)[^\S\n]*\**What I tried myself[^:\n]*:([\s\S]*?)(?=\n\s*\**For the next chats|$)/i;
+/** What a chat has done with its own work, the way the user of it would. '' if there is nothing. */
+export function triedIn(note: string): string {
+  const text = (TRIED.exec(clean(note))?.[1] ?? '').trim();
+  return text.length < ENOUGH ? '' : text;
+}
+
 /** For the next chats. */
 export function forOthers(note: string): string {
-  const text = clean(note).trim();
+  const text = clean(note)
+    .replace(TRIED, '')
+    .replace(/^[^\S\n]*\**For the next chats[^:\n]*:\**/im, '')
+    .trim();
   return text.length > 5 ? text.slice(0, NOTE).toWellFormed() : '';
 }

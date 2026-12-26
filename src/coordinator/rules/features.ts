@@ -2,8 +2,10 @@
 import { LIMITS } from '../times.ts';
 import type { Db } from '../db.ts';
 import { no, type FeatureRow, type JobRow, type RequestRow, type Result } from '../rows.ts';
-import { decline, hasBuiltFor, hasDeclined, hasTouched } from './cards.ts';
+import { cardOf, decline, hasBuiltFor, hasDeclined, hasTouched } from './cards.ts';
+import { lastLines } from '../notes.ts';
 import { known, notLazy, tell, type Member } from './crew.ts';
+import { stepsOf } from './done-when.ts';
 
 export const featureOf = (db: Db, id: string): FeatureRow | undefined => db.one<FeatureRow>('select * from features where id = ?', id);
 const topic = (feature: string): string => `TRY:${feature}`;
@@ -28,11 +30,20 @@ export const untried = (db: Db): FeatureRow[] =>
     "select * from features f where state = 'test' and not exists(select 1 from jobs j where j.kind = 'test' and j.about = f.id) order by rowid",
   );
 
-/** The finish card has landed. */
+/** The finish card has landed. The chat that reviewed it has gone through the steps of the owner, so nobody else has to. If the owner has reviewed it, a chat tries it. */
 export function featureLanded(db: Db, finishCard: string, now: number): void {
-  for (const { id } of db.all<FeatureRow>('select * from features where finish_card = ?', finishCard)) {
+  const card = cardOf(db, finishCard),
+    by = card?.approver && card.approver !== 'OWNER' ? card.approver : '',
+    note = db.list("select text from reviews where card = ? and verdict = 'approve' order by n desc limit 1", finishCard)[0] ?? '',
+    features = stepsOf(db, finishCard),
+    said = lastLines(note, features.flatMap(({ steps }) => steps).length);
+  for (const { feature: id, steps } of features) {
     db.run("update features set state = 'test', round = round + 1, tried_by = '', tried_text = '' where id = ?", id);
     db.event(now, 'feature.built', finishCard, '', id);
+    const mine = said.splice(0, steps.length);
+    if (!by || !mine.length || mine.length < steps.length || mine.some((text) => !text || /^NOT TRIED/i.test(text))) continue;
+    db.run('update features set faults = 0 where id = ?', id);
+    toOwner(db, id, by, mine.map((text, n) => `Step ${n + 1}: ${text}`).join('\n'), now);
   }
 }
 

@@ -52,24 +52,32 @@ export interface PlanScene {
   modules: string[];
   /** What reviewers have seen since the last plan, though it belonged to no card of theirs. */
   elsewhere: (Note & { card: string })[];
+  /** Chats that can build, this one too. 0: not said. 1: the others have not joined yet. */
+  builders: number;
 }
 
 const NO_CHECK =
   'This project has no check yet. Add "check" to your plan: one command that tests the whole project, such as npm test. One small first card creates what it needs, and all others wait for it. Leave "check" out if only reading can judge the project.';
+const ALONE = 'The crew is not complete yet, so plan for 4 chats that build at the same time.';
 const AWAY =
   'Your user is away, and your plan counts without a yes. Plan only what your user asked for. Leave setup, check and start as they are. A card that needs new packages or another protected file waits until your user is back, so let as little as possible depend on it.';
 const PROTOTYPE =
-  'If the whole goal fits into about 8 cards, plan all of it. If not, plan only the first stage, a prototype: the smallest version that works from start to finish, 5 to 15 cards, real code that the rest grows on. Let later things be added as new files, such as one file per command or page that the program finds by itself. Write the rest of what your user asked for under "later", one line per stage. Your user tries the prototype before you plan the next stage.';
+  'If the whole goal fits into about 8 cards, plan all of it. If not, plan only the first stage, a prototype: the smallest version that works from start to finish, usually 3 to 8 cards, real code that the rest grows on. Its first card already makes something that runs and can be looked at. Let later things be added as new files, such as one file per command or page that the program finds by itself. Write the rest of what your user asked for under "later", one line per stage. Your user tries the prototype before you plan the next stage.';
 const NO_PROTOTYPE =
   'Your user wants no prototype. Plan the whole goal, at most about 40 cards. If it is bigger, write the rest of what your user asked for under "later", one line per stage.';
 const OWN_FILES = 'Give each feature its own test file. Change the guide only where it would become wrong.';
 
 /** What is there already, and what the owner's PC is like. */
-function around({ check, finished, open, long, ids, modules, writes, away, ideas, elsewhere }: PlanScene, others: Others): string {
+function around({ check, finished, open, long, ids, modules, writes, away, ideas, elsewhere, builders }: PlanScene, others: Others): string {
   const numbers = ids.length ? `Card numbers in use: ${ids.join(', ')}. Write only new cards, with new numbers.` : '',
     parted = modules.length ? `Modules so far: ${modules.join(', ')}. Use these names again where they fit.` : '',
     parts = [
       check ? `The project's check is: ${check}. It runs before every card is added to the project.` : NO_CHECK,
+      ...(builders
+        ? [
+            `${builders > 1 ? `${builders} chats can build at the same time.` : ALONE} Plan about one big card for each of them, two at most, and let as many as possible start together.`,
+          ]
+        : []),
       ...(finished.length
         ? [
             `Finished features. Their proofs run again before every merge:\n${finished.map((f) => `  ${f.id} (${f.title}): ${f.run}\n    must show: ${f.expect}`).join('\n')}\nIf your plan changes one of them, name it again under "features": the same id, a new finish card and a new proof.`,

@@ -33,7 +33,7 @@ export interface Side {
 
 /** Why a command was not carried out, before the rules were even asked. */
 export type Slip =
-  'NOTHING' | 'TROUBLE' | 'UNREADABLE' | 'NO_COMMAND' | 'NO_REASON' | 'NO_PROBLEM' | 'EMPTY' | 'EVIDENCE' | 'TOUCHED' | 'WARNINGS' | 'PROBLEMS';
+  'NOTHING' | 'UNTRIED' | 'TROUBLE' | 'UNREADABLE' | 'NO_COMMAND' | 'NO_REASON' | 'NO_PROBLEM' | 'EMPTY' | 'EVIDENCE' | 'TOUCHED' | 'WARNINGS' | 'PROBLEMS';
 
 /** What the answer says besides. It is kept with the answer, because that may have to be given again. */
 export interface More {

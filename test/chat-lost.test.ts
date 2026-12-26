@@ -118,6 +118,7 @@ describe('the command', { concurrency: 3, timeout: 180_000 }, () => {
       const maple = await FakeChat.join(site);
       await maple.say('next');
       await maple.write({ 'feat/a.js': fine }, path.join(site.p.root, '.cardcrew/work/C1-1'));
+      await maple.tried();
       await rejects(here(site, ['submit', maple.me], { print: () => Promise.reject(new Error('nobody reads it')) }), /nobody reads it/);
       match(await maple.say('next'), new RegExp(`${AGAIN.source}\nC1 is handed in\\.`));
     }),

@@ -48,6 +48,7 @@ describe('crew run', { concurrency: 4, timeout: 180_000 }, () => {
       ok(text.includes(`| ${process.version} 1`), text);
       equal(code, 0);
       match(await maple.say('run', 'echo "app: $MY_APP"'), /\| app: *\n/);
+      match(await maple.say('run', 'echo port $PORT'), /\| port [1-9]\d{3,4}\n/);
       equal(await maple.say('run', 'exit 3'), 'In .cardcrew/work/C1-1 it ended with code 3. It printed nothing.\n\nGo on with your job.');
       // Several words are one command too, and each stays one word.
       match(await maple.say('run', 'node', 'say.js', "it's  5 km", '$HOME', 'm'), /\| \S+ 1 it's {2}5 km\|\$HOME\|m\n/);

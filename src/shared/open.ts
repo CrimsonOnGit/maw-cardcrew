@@ -20,6 +20,8 @@ export type Open = { n: number } & (
       when: number;
       protected: string[];
       lines: string[];
+      /** The lines to fill in. */
+      form?: string;
       /** Names of pictures that belong to a report. */
       pictures?: string[];
     }

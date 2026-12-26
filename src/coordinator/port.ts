@@ -36,6 +36,16 @@ const isFree = (port: number): Promise<boolean> =>
     probe.once('error', () => done(false)).listen(port, '127.0.0.1', () => probe.close(() => done(true)));
   });
 
+/** One that nobody uses right now, for a program that runs only for a short while. */
+export const anyPort = (): Promise<number> =>
+  new Promise((done, failed) => {
+    const probe = net.createServer();
+    probe.once('error', failed).listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as net.AddressInfo;
+      probe.close(() => done(port));
+    });
+  });
+
 /** The one it had, or else the next free one. */
 export async function choosePort(state: string, project: string): Promise<number> {
   const first = createHash('sha256').update(project).digest().readUInt32BE() % COUNT,
