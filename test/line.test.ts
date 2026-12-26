@@ -143,6 +143,7 @@ describe('proofs', { concurrency: 4, timeout: 60_000 }, () => {
   test(
     'proofs that need the same port do not break the project: they run one after the other from then on',
     withCrew(async (crew) => {
+      crew.runner.atOnce = 2; // also on a PC with two cores
       const server = createServer().listen(0, '127.0.0.1');
       await once(server, 'listening');
       const { port } = server.address() as { port: number };

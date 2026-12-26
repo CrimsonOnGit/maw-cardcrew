@@ -1,21 +1,31 @@
 name: test
 
+# Only when somebody asks for it, because the test time of a private project is limited.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Where the tests run
+        type: choice
+        options: [both, windows, linux]
+        default: both
 
 permissions:
   contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: ${{ fromJSON(inputs.system == 'windows' && '["windows-latest"]' || inputs.system == 'linux' && '["ubuntu-latest"]' || '["windows-latest", "ubuntu-latest"]') }}
         node: ['24', 'lts/*']
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

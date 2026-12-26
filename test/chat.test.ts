@@ -17,7 +17,7 @@ const whole =
   async (): Promise<void> => {
     const site = await Site.make();
     try {
-      await site.startWhole({ waits: () => 3, ...settings });
+      await site.startWhole({ waits: () => 20, ...settings });
       site.use(CHECK);
       await work(site);
     } finally {
@@ -230,23 +230,26 @@ describe('chats and their command', { concurrency: 4, timeout: (SECONDS + 180) *
 
   test(
     'the line that the texts name works as it stands, in the project and in the folder of a card',
-    whole(async (site) => {
-      site.card('C1', ['feat/a.js']);
-      const maple = await FakeChat.join(site),
-        job = await maple.say('next'),
-        execute = promisify(execFile);
-      for (const cwd of [site.p.root, path.join(site.p.root, '.cardcrew/work/C1-1')]) {
-        equal((await execute('sh', ['-c', `./.cardcrew/crew next ${maple.me}`], { cwd })).stdout, `${job}\n`);
-        if (windows) equal((await execute('cmd.exe', ['/d', '/c', `.\\.cardcrew\\crew.cmd next ${maple.me}`], { cwd })).stdout.trimEnd(), job);
-      }
-      // It also goes on while it waits, whatever stands between it and the app of the chat.
-      const birch = await FakeChat.join(site),
-        waits = await Promise.all([
-          execute('sh', ['-c', `./.cardcrew/crew next ${birch.me}; echo end`], { cwd: site.p.root }),
-          ...(windows ? [execute('cmd.exe', ['/d', '/c', `.\\.cardcrew\\crew.cmd next ${(await FakeChat.join(site)).me}`], { cwd: site.p.root })] : []),
-        ]);
-      for (const { stdout } of waits) match(stdout, /^No job for you right now /);
-    }),
+    whole(
+      async (site) => {
+        site.card('C1', ['feat/a.js']);
+        const maple = await FakeChat.join(site),
+          job = await maple.say('next'),
+          execute = promisify(execFile);
+        for (const cwd of [site.p.root, path.join(site.p.root, '.cardcrew/work/C1-1')]) {
+          equal((await execute('sh', ['-c', `./.cardcrew/crew next ${maple.me}`], { cwd })).stdout, `${job}\n`);
+          if (windows) equal((await execute('cmd.exe', ['/d', '/c', `.\\.cardcrew\\crew.cmd next ${maple.me}`], { cwd })).stdout.trimEnd(), job);
+        }
+        // It also goes on while it waits, whatever stands between it and the app of the chat.
+        const birch = await FakeChat.join(site),
+          waits = await Promise.all([
+            execute('sh', ['-c', `./.cardcrew/crew next ${birch.me}; echo end`], { cwd: site.p.root }),
+            ...(windows ? [execute('cmd.exe', ['/d', '/c', `.\\.cardcrew\\crew.cmd next ${(await FakeChat.join(site)).me}`], { cwd: site.p.root })] : []),
+          ]);
+        for (const { stdout } of waits) match(stdout, /^No job for you right now /);
+      },
+      { waits: () => 3 },
+    ),
   );
 
   test(

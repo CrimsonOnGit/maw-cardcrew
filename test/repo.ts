@@ -1,5 +1,5 @@
 // A small project with git, and a vault for it, in folders whose names are as awkward as those of real people.
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,9 @@ import { promisify } from 'node:util';
 import { Vault, type HandIn, type Taken } from '../src/shared/vault.ts';
 
 export const windows = process.platform === 'win32';
+/** Chats call `sh` from Git Bash. When the tests are started from PowerShell it is found this way. */
+if (windows) process.env.PATH += path.delimiter + path.resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../../usr/bin');
+
 const ME = { GIT_AUTHOR_NAME: 'Zoë', GIT_AUTHOR_EMAIL: 'z@localhost', GIT_COMMITTER_NAME: 'Zoë', GIT_COMMITTER_EMAIL: 'z@localhost' };
 const execute = promisify(execFile);
 

@@ -140,6 +140,7 @@ describe('planning', { concurrency: 3, timeout: 180_000 }, () => {
     'a project that is broken goes to the planner with the output',
     whole(async (site) => {
       const cedar = await FakeChat.join(site, { role: 'planner' });
+      site.use(`node -e "console.log('not ok 3 - adds'); process.exit(1)"`); // it is tested again meanwhile, and stays broken
       site.c.engine.mainBroken('not ok 3 - adds', now());
       const job = await cedar.say('next');
       match(job, /^PLAN JOB for /);
