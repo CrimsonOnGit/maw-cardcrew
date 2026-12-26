@@ -110,6 +110,46 @@ describe('main is broken', { concurrency: 4, timeout: 60_000 }, () => {
       equal(crew.state('C1'), 'merging');
     }),
   );
+  test(
+    'a project that names its packages by their path fails with those of the owner’s folder, so from then on every new folder gets its own',
+    withCrew(async (crew) => {
+      // Node finds what lies further up, but a server that gives out node_modules/… does not.
+      await crew.write({ 'node_modules/left/index.js': 'x\n' });
+      const setup = 'mkdir -p node_modules/left && echo x > node_modules/left/index.js',
+        check = 'test -e node_modules/left/index.js && node check.js';
+      crew.use({ setup, check });
+      await crew.approved('C1', { 'feat/a.js': fine });
+      await crew.approved('C2', { 'feat/b.js': wrong });
+      await crew.run();
+      ok(!crew.broken);
+      equal(crew.w.e.db.count("select count(*) from events where type = 'main.broken'"), 0, 'nobody is asked for a repair');
+      equal(crew.state('C1', 'C2'), 'done ready', 'and a card that is wrong still goes back');
+      equal(crew.w.e.db.number('setup_always'), 1);
+    }),
+  );
+  test(
+    'a project that is called broken for that reason comes back by itself',
+    withCrew(async (crew) => {
+      crew.use({ setup: 'echo x > made.txt', check: 'test -e made.txt && node check.js' });
+      crew.w.e.mainBroken('404', crew.now);
+      await crew.approved('C1', { 'feat/a.js': fine });
+      await crew.run();
+      ok(!crew.broken);
+      equal(crew.state('C1'), 'done');
+    }),
+  );
+  test(
+    'a project that is really broken stays so, and is not set up anew each time for nothing',
+    withCrew(async (crew) => {
+      await crew.p.land({ 'feat/bad.js': wrong });
+      crew.use({ setup: 'echo x > made.txt' });
+      await crew.approved('C1', { 'feat/a.js': fine });
+      await crew.run();
+      ok(crew.broken);
+      equal(crew.w.e.db.number('setup_always'), 0);
+      match(crew.w.e.db.text('broken_output'), /this does not work/);
+    }),
+  );
 });
 
 describe('crashes, and the folder of the owner', { concurrency: 4, timeout: 90_000 }, () => {

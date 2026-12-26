@@ -237,6 +237,10 @@ export class Engine {
   noteInstalled(mark: string, now: number): void {
     this.#do(now, (db) => db.set('installed', mark));
   }
+  /** From now on every new folder gets its own packages. */
+  setUpAlways(now: number): void {
+    this.#do(now, (db) => db.set('setup_always', 1));
+  }
   mainBroken(output: string, now: number): void {
     this.#do(now, (db) => line.mainBroken(db, output, now));
   }

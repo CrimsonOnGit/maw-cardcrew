@@ -67,7 +67,10 @@ export class Packages {
     const ended = await runner.over(JOB);
     void runner.stop(JOB);
     if (!ended) return; // MAW Cardcrew ends
-    if (ended.state === 'passed') engine.noteInstalled(mark, now());
+    if (ended.state === 'passed') {
+      engine.noteInstalled(mark, now());
+      engine.testMain(now()); // new folders rely on these from now on, so it has to show that they do
+    }
     this.#seen = '';
     this.#to(ended.state === 'passed' ? 'fine' : 'failed', ended.state === 'passed' ? '' : ended.output);
   }

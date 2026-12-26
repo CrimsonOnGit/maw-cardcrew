@@ -31,6 +31,8 @@ export interface Order extends Needed {
   front?: boolean;
   /** The proofs run one after the other, because together they are in each other's way. */
   inTurn?: boolean;
+  /** With packages of its own, even if those in the owner's folder would do. */
+  setUp?: boolean;
   signal?: AbortSignal;
 }
 export interface Tested {
@@ -57,7 +59,7 @@ export class Tester {
   }
 
   /** null: it was stopped before it knew. */
-  async test({ id, dir, sha, checks, proofs, front, inTurn, signal }: Order): Promise<Tested | null> {
+  async test({ id, dir, sha, checks, proofs, front, inTurn, setUp, signal }: Order): Promise<Tested | null> {
     const { engine, vault, runner, root } = this.#parts,
       { db } = engine;
     const proofJob = (n: number): string => `${id} proof ${n}`;
@@ -83,7 +85,7 @@ export class Tester {
     await vault.folder(dir, sha);
     await closeOff(root, dir);
     await this.copyInto(dir);
-    const setup = await this.#setupFor(sha);
+    const setup = setUp ? db.text('setup') : await this.#setupFor(sha);
     if (setup) {
       const state = await run(setup, limit);
       if (!state) return null;

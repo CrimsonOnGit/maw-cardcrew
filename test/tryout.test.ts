@@ -418,6 +418,21 @@ describe('trying what was built', { concurrency: 4 }, () => {
   );
 
   test(
+    'after an installation it shows whether new folders find the packages there, before a chat runs into it',
+    withBench(async (b) => {
+      const { engine } = b.c;
+      const setup = `node -e "require('fs').writeFileSync('installed.txt', '')"`,
+        check = `node -e "require('fs').readFileSync('installed.txt')"`;
+      engine.useCommands({ setup, check, start: '' }, b.site.now);
+      await b.land({ 'package.json': '{"name":"x","dependencies":{"left-pad":"1.0.0"}}' });
+      await b.site.until(() => b.c.packages.shown.state === 'missing');
+      equal(engine.db.number('setup_always'), 0);
+      deepEqual(await b.press('folder/setup', ''), { ok: true });
+      await b.site.until(() => !!engine.db.number('setup_always'));
+      equal(engine.db.number('broken'), 0);
+    }),
+  );
+  test(
     'packages that cannot be installed: the page shows why',
     withBench(async (b) => {
       b.c.engine.useCommands({ setup: 'node wrong.js', check: '', start: '' }, b.site.now);

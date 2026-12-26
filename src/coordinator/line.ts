@@ -99,17 +99,17 @@ export class Line {
 
   async #test(row: LineRow): Promise<boolean> {
     const { engine, now } = this.#parts,
-      needed = engine.needed(row.card);
+      needed = engine.needed(row.card),
+      always = engine.db.number('setup_always');
     const result = await this.#twice(row.candidate!, needed);
     if (!result) return false;
     // Before a card is blamed, `main` has to show that it passes without it.
     if (!result.passed && !engine.db.number('broken')) {
       const main = await this.#mainAlone();
       if (!main) return false;
-      if (!main.passed) {
-        this.#broken(main.output);
-        return true;
-      }
+      if (!main.passed) this.#broken(main.output);
+      // Broken, or `main` needed packages of its own: then the card gets them too, and another test.
+      if (!main.passed || engine.db.number('setup_always') !== always) return true;
     }
     engine.lineResult([row.id], result.passed, result.output, now(), result.check);
     return true;
@@ -118,7 +118,16 @@ export class Line {
     const { engine, vault } = this.#parts,
       main = await vault.main(),
       needed = engine.needed('');
-    return engine.db.number('broken') ? this.#run(main, needed, true) : this.#twice(main, needed);
+    const tested = await (engine.db.number('broken') ? this.#run(main, needed, true) : this.#twice(main, needed));
+    return tested && !tested.passed && (await this.#withItsOwn(main, needed)) ? { ...tested, passed: true } : tested;
+  }
+  /** A project that names its packages by their path does not find those in the owner's folder. If it passes with its own, every new folder gets them. */
+  async #withItsOwn(sha: string, needed: Needed): Promise<boolean> {
+    const { engine, now } = this.#parts;
+    if (!engine.db.text('setup') || engine.db.number('setup_always')) return false;
+    const passes = !!(await this.#run(sha, needed, true, true))?.passed;
+    if (passes) engine.setUpAlways(now());
+    return passes;
   }
   /** One failure alone does not count. In the second try the proofs do not run side by side. */
   async #twice(sha: string, needed: Needed): Promise<Tested | null> {
@@ -144,11 +153,11 @@ export class Line {
   }
 
   /** In a new folder inside the project, so that the packages that are installed there are found. */
-  async #run(sha: string, needed: Needed, inTurn: boolean): Promise<Tested | null> {
+  async #run(sha: string, needed: Needed, inTurn: boolean, setUp = false): Promise<Tested | null> {
     if (!needed.checks.some(Boolean) && !needed.proofs.length) return { passed: true, check: '', output: '' };
     const place = path.join(this.#parts.root, '.cardcrew', 'line');
     try {
-      return await this.#tester.test({ ...needed, id: 'line', dir: await emptied(place), sha, front: true, inTurn });
+      return await this.#tester.test({ ...needed, id: 'line', dir: await emptied(place), sha, front: true, inTurn, setUp });
     } finally {
       await emptied(place);
     }
