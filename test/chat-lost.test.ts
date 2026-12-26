@@ -29,8 +29,9 @@ async function twoReviews(site: Site): Promise<FakeChat> {
   await maple.say('next');
   for (const n of [1, 2]) {
     await maple.write({ [`feat/${n}.js`]: fine }, path.join(site.p.root, `.cardcrew/work/C${n}-1`));
-    await maple.say('submit');
-    while (site.state_(`C${n}`) === 'working') await maple.say('next'); // a slow check goes on after the answer
+    let said = await maple.say('submit');
+    while (/still running/.test(said)) said = await maple.say('next'); // it has to hear the result, because its next job comes with it
+    match(said, new RegExp(`^C${n} is handed in\\.`));
   }
   match(await birch.say('next'), /^REVIEW for \w+: card C1,/);
   await birch.note(EVIDENCE);

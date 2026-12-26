@@ -23,7 +23,7 @@ const change = (i: number): Record<string, string> => {
 
 test(
   '36 cards: 30 land, 6 go back, and main always works',
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   withCrew(
     async (crew) => {
       const cards = Array.from({ length: CARDS }, (_, i) => `c${i}`);

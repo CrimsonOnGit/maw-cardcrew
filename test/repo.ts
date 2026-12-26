@@ -143,6 +143,7 @@ export class Project {
           { env },
           (error, out) => (error ? fail(error) : done(out.trim())),
         );
+        child.stdin!.on('error', () => {}); // git does not read it for every command, and its exit code tells the rest
         child.stdin!.end(input);
       });
     await run(['read-tree', from]);

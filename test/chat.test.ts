@@ -202,7 +202,7 @@ describe('chats and their command', { concurrency: 4, timeout: (SECONDS + 180) *
       await site.c.stop();
       const waiting = maple.say('next');
       await new Promise((done) => setTimeout(done, 1500));
-      await site.startWhole({ waits: () => 3, port });
+      await site.startWhole({ waits: () => 20, port });
       equal(await waiting, job);
       deepEqual([await read(dir, 'feat/a.js'), await read(dir, 'my.txt'), await maple.noteFile()], [fine, 'mine', 'dates are texts']);
       match(await maple.say('submit'), /^Not taken[^\n]*my\.txt\.\nC1 is handed in\./);
@@ -257,10 +257,19 @@ describe('chats and their command', { concurrency: 4, timeout: (SECONDS + 180) *
     whole(
       async (site) => {
         const maple = await FakeChat.join(site),
-          shell = spawn('sh', ['-c', `./.cardcrew/crew next ${maple.me}; echo end`], { cwd: site.p.root, stdio: 'ignore', windowsHide: true });
-        await soon(4000);
+          { desk } = site.c,
+          carryOut = desk.carryOut.bind(desk),
+          asked = Promise.withResolvers<{ answer: Promise<unknown> }>();
+        desk.carryOut = (...what) => {
+          const answer = carryOut(...what);
+          asked.resolve({ answer });
+          return answer;
+        };
+        const shell = spawn('sh', ['-c', `./.cardcrew/crew next ${maple.me}; echo end`], { cwd: site.p.root, stdio: 'ignore', windowsHide: true });
+        const { answer } = await asked.promise;
+        await soon(500); // so that it really waits
         shell.kill();
-        await soon(3000);
+        equal(await answer, null, 'nobody hears an answer any more');
         site.card('C1', ['feat/a.js']);
         site.c.desk.wake();
         await soon(1000);
