@@ -55,6 +55,10 @@ const hands = orders({
   now,
   keep: async () => {},
   untouched: async () => true,
+  started: async () => 'start',
+  file: async (_card, _round, asked) => asked,
+  look: (chat, card, round, sha) => engine.startLook(chat, card, round, sha, now()),
+  plan: async () => ({ problems: [] }),
   start: (chat, card, round, sha, untouched) => {
     const started = engine.startCheck(chat, card, round, sha, untouched, now());
     if (started.ok && started.note !== 'repeat')
@@ -77,6 +81,7 @@ await Server.open(
     keys,
     desk,
     side: place(state, async ({ what, try: round }) => `w-${what}-${round}-${randomBytes(4).toString('hex')}`),
+    help: () => '',
     join: async (code) => {
       const joined = engine.join(code, '', '', now());
       if (joined.ok) await saveChatKey(state, joined.id, joined.key);

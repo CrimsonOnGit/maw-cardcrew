@@ -2,13 +2,20 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Desk, type Given, type Reply, type Side } from '../src/coordinator/desk.ts';
 import { orders } from '../src/coordinator/orders.ts';
+import type { Joined } from '../src/shared/plan-types.ts';
+import { nothing } from './plans.ts';
 import { World } from './world.ts';
+
+/** A note file that is good for everything: evidence for each line, a problem, and a reason. */
+export const NOTE = `${Array.from({ length: 9 }, (_, n) => `Line ${n + 1}: I ran it and saw what it says.`).join('\n')}\nProblems I found: it prints a stack trace`;
 
 /** What the PC of a chat remembers: the job in front of it, and the number of the last answer that it has read. */
 export class Chat {
   seen = 0;
   job: Given['job'];
-  text = '';
+  text = NOTE;
+  /** What else its PC knows. */
+  more: Given = {};
   sha: string | null = null;
   path = '';
   readonly id: string;
@@ -20,7 +27,7 @@ export class Chat {
   /** lost: the answer does not arrive. */
   async say(command: string, { lost = false, signal = new AbortController().signal, side = {} as Partial<Side> } = {}): Promise<Reply | null> {
     const own: Side = {
-      before: async () => ({ job: this.job, text: this.text, sha: this.sha, path: this.path }),
+      before: async () => ({ job: this.job, text: this.text, sha: this.sha, path: this.path, ...this.more }),
       after: async (_chat, reply) => {
         const job = reply.job;
         if (job?.kind === 'work') this.job = { kind: 'work', what: job.card, try: job.try };
@@ -48,8 +55,12 @@ export class DeskWorld {
   readonly asked: string[] = [];
   /** Commits that got a name in the vault. */
   readonly kept: string[] = [];
+  /** What chats wrote for the next ones. */
+  readonly noted: string[] = [];
   /** A check ends by itself at once, or the test ends it. */
   checks: 'pass' | 'fail' | 'run' = 'pass';
+  /** What a plan file says. */
+  plan: Joined = nothing;
 
   constructor(...chats: string[]) {
     this.w = new World([]);
@@ -65,7 +76,16 @@ export class DeskWorld {
       now,
       keep: async (_card, _round, sha) => void this.kept.push(sha),
       untouched: async () => true,
-      start: (chat, card, round, sha, untouched) => {
+      file: async (_card, _round, asked) => asked,
+      look: (chat, card, round, sha) => {
+        const started = e.startLook(chat, card, round, sha, this.now);
+        if (started.ok) setTimeout(() => e.endLook(chat, card, round, sha, this.checks === 'pass' ? null : 'it broke', 0, this.now), 10);
+        return started;
+      },
+      plan: async (_chat, text) => (text === 'bad' ? { problems: ['It is bad.'] } : { joined: this.plan }),
+      started: async () => 'start',
+      start: (chat, card, round, sha, untouched, text) => {
+        this.noted.push(text);
         const started = e.startCheck(chat, card, round, sha, untouched, this.now);
         if (started.ok && started.note !== 'repeat' && this.checks !== 'run') setTimeout(() => this.end(chat, card, round, sha, this.checks === 'pass'), 10);
         return started;

@@ -2,12 +2,17 @@
 import { existsSync } from 'node:fs';
 import { open, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { waits as waitsOf } from '../shared/apps.ts';
 import { Again } from '../shared/again.ts';
 import { renamed } from '../shared/disk.ts';
+import type { Program } from '../shared/launch.ts';
 import { fold, foldedClash } from '../shared/paths.ts';
+import { Place } from '../shared/place.ts';
 import { makeState, projectId, saveChatKey } from '../shared/state.ts';
 import { Vault } from '../shared/vault.ts';
+import { habits, inWords } from '../shared/writes.ts';
+import { askedFile } from './asked-file.ts';
 import type { Db } from './db.ts';
 import { Desk, type DeskParts, type Side } from './desk.ts';
 import { Engine } from './engine.ts';
@@ -16,11 +21,15 @@ import { Codes, Keys } from './keys.ts';
 import { Line } from './line.ts';
 import { Live } from './live.ts';
 import { orders } from './orders.ts';
+import { checkPlan } from './plan-check.ts';
 import { writePlanFile } from './plan-file.ts';
 import { pathsOf } from './rules/cards.ts';
 import { Runner } from './runner.ts';
 import { Server } from './server.ts';
+import { Sight } from './sight.ts';
+import { Speaker } from './speaker.ts';
 import { MINUTE } from './times.ts';
+import { lookAfterChats } from './watch.ts';
 
 export interface Settings {
   /** The project folder of the owner, and the branch that the crew works on. */
@@ -29,8 +38,10 @@ export interface Settings {
   /** The state folder of this project. */
   state: string;
   port: number;
-  /** The folders and notes of the chats on this PC. */
-  side: (vault: Vault, engine: Engine) => Side;
+  /** Which program the short command starts. */
+  program?: Program;
+  /** For the tests: instead of real folders and notes. */
+  side?: (vault: Vault, engine: Engine) => Side;
   waits?: DeskParts['waits'];
   /** Seconds. */
   now?: () => number;
@@ -52,11 +63,14 @@ export class Coordinator {
   readonly desk: Desk;
   readonly keys: Keys;
   readonly codes: Codes;
+  readonly speaker: Speaker;
+  readonly side: Side;
   readonly #live: Live;
   readonly #settings: Settings;
   readonly #now: () => number;
   readonly #lining: Again;
   readonly #writing: Again;
+  readonly #watching: Again;
   #server: Server | null = null;
   #clock: NodeJS.Timeout | undefined;
 
@@ -72,24 +86,48 @@ export class Coordinator {
     const parts = { engine, vault, runner: this.runner, root, branch, now, ...(pauseMs === undefined ? {} : { pauseMs }) };
     this.line = new Line(parts);
     this.hand = new HandIns(parts);
+    const sight = new Sight(vault, engine.db, root);
     const hands = orders({
       engine,
       now,
       keep: (card, round, sha) => vault.keep(card, round, sha),
       untouched: (card, round, main) => this.#untouched(card, round, main),
+      started: async (card, round) => (await vault.started(card, round))?.start ?? vault.main(),
       start: (...handIn) => this.hand.start(...handIn),
+      look: (...what) => this.hand.check(...what),
+      file: async (card, round, asked) => askedFile(asked, { root, folder: `.cardcrew/work/${card}-${round}`, files: await sight.names() }),
+      plan: (chat, text) => checkPlan({ engine, sight, notShown: (...plan) => this.hand.notShown(...plan) }, chat, text),
     });
-    this.desk = new Desk({ engine, orders: hands, now, waits });
+    let known: Promise<string> | null = null;
+    this.speaker = new Speaker({
+      db: engine.db,
+      vault,
+      sight,
+      root: root.replaceAll('\\', '/'),
+      now,
+      since: (chat) => this.hand.since(chat),
+      writes: () => (known ??= habits().then((found) => inWords(found))),
+    });
+    this.desk = new Desk({ engine, orders: hands, now, waits, speak: (...what) => this.speaker.say(...what) });
+    this.side = settings.side?.(vault, engine) ?? this.#place(settings);
     this.#live = new Live(() => ({ project, asks: engine.asks(now()) }));
     this.#lining = new Again(async () => {
       while (await this.line.tick());
     });
     this.#writing = new Again(() => writePlanFile(engine.db, root), 1000);
+    this.#watching = new Again(async () => {
+      try {
+        await this.side.layOut?.();
+        await lookAfterChats({ engine, vault, side: this.side, now });
+      } catch (error) {
+        (settings.log ?? console.error)(error); // the next minute tries again
+      }
+    });
   }
 
   /** It fails if it runs already for this project, or if another program has the port. Then nothing is left behind. */
   static async start(settings: Settings): Promise<Coordinator> {
-    const { root, branch, state, port, side } = settings;
+    const { root, branch, state, port } = settings;
     const project = await projectId(root);
     await makeState(state);
     const file = path.join(state, 'crew.db'),
@@ -102,7 +140,13 @@ export class Coordinator {
       if (!(await vault.main())) await vault.importProject(root, branch);
       site = new Coordinator(settings, project, engine, vault, await Keys.open(state, engine.db));
       engine.restarted(site.#now());
-      site.#server = await Server.open(site.#door(side(vault, engine)), port);
+      const ready = Promise.withResolvers<void>();
+      ready.promise.catch(() => {});
+      site.#server = await Server.open(site.#door(ready.promise), port);
+      await (site.side.open?.({ project, state, port: site.port }) ?? Promise.resolve()).then(ready.resolve, (error: unknown) => {
+        ready.reject(error);
+        throw error;
+      });
     } catch (error) {
       if (site) await site.stop();
       else engine.close();
@@ -132,6 +176,7 @@ export class Coordinator {
   /** Some things only need time. */
   minute(): void {
     this.engine.tick(this.#now());
+    this.#watching.ask();
   }
 
   /** The chats ask again when it is back. */
@@ -142,28 +187,42 @@ export class Coordinator {
     this.#live.end();
     await this.#server?.close();
     await this.runner.end();
-    await Promise.all([this.#lining.end(), this.#writing.end(), this.hand.idle()]);
+    await Promise.all([this.#lining.end(), this.#writing.end(), this.#watching.end(), this.hand.idle(), this.side.idle?.()]);
     this.engine.close();
+  }
+
+  #place({ root, branch, state, program }: Settings): Place {
+    const crew = new URL(`../cli/chat${path.extname(import.meta.url)}`, import.meta.url);
+    return new Place({
+      root,
+      branch,
+      vault: this.vault,
+      store: path.join(state, 'jobs.json'),
+      program: program ?? { node: process.execPath, tool: fileURLToPath(crew) },
+      setup: (dir, sha) => this.hand.prepare(dir, sha),
+    });
   }
 
   // ---- the door ----
 
-  #door(side: Side): Parameters<typeof Server.open>[0] {
-    const { project, keys, desk } = this,
+  /** ready: the folders of the chats are there. A command that comes earlier waits for that. */
+  #door(ready: Promise<void>): Parameters<typeof Server.open>[0] {
+    const { project, keys, desk, side, speaker } = this,
       { state, log = console.error } = this.#settings;
     return {
       project,
       keys,
       desk,
-      side,
+      side: { before: (...what) => ready.then(() => side.before(...what)), after: (...what) => ready.then(() => side.after(...what)) },
+      help: (chat) => speaker.help(chat),
       live: this.#live,
       log,
       join: async (code, mark) => {
         const joined = this.engine.join(code, '', mark, this.#now());
-        if (!joined.ok) return joined;
+        if (!joined.ok) return { ...joined, text: 'That code is not valid. Ask your user for a new line.' };
         const { key, ...chat } = joined;
         await saveChatKey(state, joined.id, key);
-        return chat;
+        return { ...chat, text: speaker.joined(chat.id, chat.app) };
       },
       owner: {
         code: ({ role, app, fresh }) => this.codes.line(role === 'planner' ? 'planner' : 'crew', String(app ?? ''), this.#now(), !!fresh),

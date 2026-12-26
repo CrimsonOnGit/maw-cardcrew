@@ -109,6 +109,7 @@ export function checkFailed(db: Db, chat: string, card: string, round: number, s
   if (!job) return no('OLD');
   save(db, card, round, chat, sha, 'check failed', now);
   if (job.bad_checks + 1 >= LIMITS.checks) {
+    noteReview(db, cardOf(db, card)!, 'CHECK', 'changes', output, now);
     putBack(db, card, 'checks failed', sha, true, now);
     tell(db, chat, { what: 'over', card, try: round, text: output });
     return no('TRY_OVER');
@@ -141,7 +142,7 @@ export function clicked(db: Db, id: string, end: 'passed' | 'failed' | 'refused'
   if (!card?.click || card.state !== 'review') return no('NOT_OPEN');
   if (end === 'passed') db.run('update cards set click = 0, guarded = 0 where id = ?', id);
   else {
-    noteReview(db, card, 'OWNER', 'changes', text, now);
+    noteReview(db, card, end === 'failed' ? 'CHECK' : 'OWNER', 'changes', text, now);
     putBack(db, id, end === 'failed' ? 'checks failed' : 'the owner said no', card.sha, true, now);
   }
   return { ok: true };

@@ -32,3 +32,15 @@ export const proofOf = (card: string, title: string): string => `The proof of ca
 
 export const notShown = (card: string, command: string, expected: string): string =>
   `${card}: its proof does not show the fault. "${command}" prints "${expected}" today already. Choose one that fails now and passes after the repair.`;
+
+export const COMMANDS = `The commands of the crew. Behind each stands your name, such as maple-8f2a:
+  next       gives you a job, or waits for one
+  check      runs the check of your card on your files as they are
+  submit     hands in your card, and gives you the next job
+  need       asks for one more file: need <your name> path/of/the/file
+  giveback   gives your job back, with the reason from your note file
+  approve    ends a review or a try: everything is right
+  changes    ends a review or a try: something is wrong, see your note file
+  plan       checks and sends your plan file
+  help       shows this list and your job
+If you have no name yet: join <code>`;

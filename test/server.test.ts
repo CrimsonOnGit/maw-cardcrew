@@ -35,6 +35,7 @@ class House {
         keys: this.keys,
         desk: this.d.desk,
         side: { before: async () => ({}), after: async () => {} },
+        help: () => 'the commands',
         join: async (code) => e.join(code, '', '', this.d.now),
         owner: { note: (body) => (this.did.push(body), { ok: true }), nothing: () => undefined, broken: () => Promise.reject(new Error('disk full')) },
         live: this.live,

@@ -16,6 +16,8 @@ export interface ServerParts {
   side: Side;
   /** mark: what the app of the chat says about its session, or ''. */
   join: (code: string, mark: string) => Promise<object>;
+  /** The list of commands, and the job of this chat. */
+  help: (chat: string) => string;
   /** What the buttons of the page do. */
   owner: Record<string, (body: Fields) => unknown>;
   live: Live;
@@ -106,18 +108,24 @@ export class Server {
   }
 
   async #chat(command: string, request: IncomingMessage, response: ServerResponse): Promise<object | undefined> {
-    const { project, keys, desk, side, join } = this.#parts,
+    const { project, keys, desk, side, join, help } = this.#parts,
       body = await read(request, CHAT_LIMIT);
     if (body.project !== project) throw new No(503, 'project');
     if (command === 'join') return join(text(body.code), text(body.mark));
     const chat = keys.chat(keyIn(request));
     if (!chat) throw new No(401, 'key');
+    if (command === 'help') return { text: help(chat.id) };
     if (!desk.knows(command)) throw new No(404, 'nothing here');
     const gone = new AbortController();
     response.on('close', () => response.writableEnded || gone.abort());
     if (response.destroyed) gone.abort();
     const seen = Number.isSafeInteger(body.seen) ? (body.seen as number) : 0;
-    const reply = await desk.carryOut(command, chat.id, seen, side, gone.signal);
+    // Everything else that a command needs lies in the folders of the chat.
+    const asked: Side = {
+      before: async (...what) => ({ ...(await side.before(...what)), ...(typeof body.path === 'string' ? { path: body.path } : {}) }),
+      after: (...what) => side.after(...what),
+    };
+    const reply = await desk.carryOut(command, chat.id, seen, asked, gone.signal);
     if (reply) return reply;
     response.destroy();
     return undefined;

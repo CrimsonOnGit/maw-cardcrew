@@ -172,7 +172,7 @@ test('a command without a job in front of the chat says so', async () => {
   await a.say('next');
   equal(brief(await a.say('approve')), 'approve NOT_OPEN, work C1', 'its own card is no review');
   a.sha = null;
-  equal(brief(await a.say('submit')), 'submit NOT_OPEN, work C1', 'nothing has changed');
+  equal(brief(await a.say('submit')), 'submit C1 NOTHING, work C1');
 });
 
 test('a review is noted with its text, and work that is given back is kept', async () => {
@@ -183,11 +183,11 @@ test('a review is noted with its text, and work that is given back is kept', asy
   await a.say('next');
   await a.submit('w1');
   equal(brief(await b.say('next')), 'review C1');
-  b.text = 'Line 1 is not true.';
+  b.text = 'Problems I found: line 1 is not true.';
   equal(brief(await b.say('changes')), 'changes C1, work C1');
-  equal(d.w.e.db.one<{ text: string }>('select text from reviews')!.text, 'Line 1 is not true.');
+  equal(d.w.e.db.one<{ text: string }>('select text from reviews')!.text, 'line 1 is not true.');
   b.sha = 'w2';
-  b.text = 'too hard';
+  b.text = 'this is too hard';
   equal(brief(await b.say('giveback')), 'giveback C1, wait cards');
   ok(d.kept.includes('w2') && d.w.isSaved('w2'));
 });
@@ -428,7 +428,7 @@ test('a chat that has gone while its command was prepared finds that nothing was
     gone = new AbortController();
   d.w.card('C1', ['a.js']);
   await a.say('next');
-  a.text = 'too hard';
+  a.text = 'this is too hard';
   const answer = a.say('giveback', { signal: gone.signal, side: { before: () => soon(30).then(() => ({ job: a.job, text: a.text })) } });
   await soon(10);
   gone.abort();

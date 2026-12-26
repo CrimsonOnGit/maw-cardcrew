@@ -22,6 +22,13 @@ export interface Where {
 const forSh = (file: string): string => file.replaceAll('\\', '/').replace(/[$`"]/g, '\\$&');
 const forCmd = (file: string): string => file.replaceAll('%', '%%');
 
+/** On Windows another program stands between the shell and the command, so the command could not see that the shell is gone. */
+const shText = ({ node, tool }: Program): string => `#!/bin/sh
+CREW_SHELL=
+{ read -r CREW_SHELL < /proc/$PPID/winpid; } 2> /dev/null
+export CREW_SHELL
+exec "${forSh(node)}" "${forSh(tool)}" "$@"
+`;
 /** cmd reads a file in the letters of the country, unless it is told otherwise. */
 function cmdText({ node, tool }: Program): string {
   const letters = /[^\x00-\x7f]/.test(node + tool) ? '@chcp 65001 >nul\r\n' : '';
@@ -38,7 +45,7 @@ export async function launchersIn(dir: string, program: Program, where: Where): 
   const place = path.join(dir, '.cardcrew');
   await mkdir(path.join(place, 'notes'), { recursive: true });
   await Promise.all([
-    keepAs(path.join(place, 'crew'), `#!/bin/sh\nexec "${forSh(program.node)}" "${forSh(program.tool)}" "$@"\n`),
+    keepAs(path.join(place, 'crew'), shText(program)),
     keepAs(path.join(place, 'crew.cmd'), cmdText(program)),
     keepAs(path.join(place, 'where.json'), JSON.stringify(where)),
   ]);

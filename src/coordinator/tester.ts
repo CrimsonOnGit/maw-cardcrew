@@ -116,6 +116,16 @@ export class Tester {
     return { passed: true, check, output: '' };
   }
 
+  async setUp(dir: string, sha: string): Promise<void> {
+    const { engine, runner } = this.#parts,
+      cmd = await this.#setupFor(sha),
+      id = `setup of ${dir}`;
+    if (!cmd) return;
+    runner.run({ id, cmd, dir, limitMs: (engine.db.number('limit_check') || TIMES.check) * 1000, places: pythonPath(dir) });
+    await runner.over(id);
+    await runner.stop(id);
+  }
+
   /** The command that installs packages, if a new folder does not find what this commit needs. */
   async #setupFor(sha: string): Promise<string> {
     const { engine, vault } = this.#parts,

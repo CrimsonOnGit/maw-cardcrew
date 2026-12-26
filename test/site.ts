@@ -26,6 +26,10 @@ export class Site {
   static async make(files: Record<string, string> = FILES, large = false): Promise<Site> {
     return new Site(await Project.make({ files, large }));
   }
+  /** With real folders and notes, for chats that run the real command. */
+  startWhole(more: Partial<Settings> = {}): Promise<void> {
+    return this.start({ side: undefined, now: undefined, ...more });
+  }
   async start(more: Partial<Settings> = {}): Promise<void> {
     this.c = await Coordinator.start({
       root: this.p.root,
@@ -40,6 +44,10 @@ export class Site {
       ...more,
     });
     this.p.vault = this.c.vault;
+  }
+  /** The line for a new chat. */
+  code(role: 'crew' | 'planner' = 'crew', app = 'test'): string {
+    return this.c.codes.line(role, app, Math.floor(Date.now() / 1000)).code;
   }
   async end(): Promise<void> {
     await this.c?.stop();

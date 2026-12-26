@@ -77,7 +77,7 @@ test(
     await rm(path.join(place, 'crew'));
     await writeFile(path.join(place, '.git'), 'gitdir: ../.git\n');
     await layOut(p.root, program, where);
-    match(await read(place, 'crew'), /^#!\/bin\/sh\nexec "/);
+    match(await read(place, 'crew'), /^#!\/bin\/sh\n[^]*\nexec "/);
     equal(await read(place, '.git'), 'gitdir: /nonexistent\n');
     equal(await read(place, 'notes/maple.md'), 'my notes\n');
     // The port or the program has changed, and card folders are there already.

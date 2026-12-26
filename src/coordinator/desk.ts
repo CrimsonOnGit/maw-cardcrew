@@ -1,7 +1,8 @@
 // Carries out the commands of chats. Each answer has a number, and the last one is kept until the chat has read it.
 import { setImmediate as breath } from 'node:timers/promises';
 import type { Trouble } from '../shared/hand-in.ts';
-import type { Given, JobKind } from '../shared/open.ts';
+import type { Given, JobKind, Prepared } from '../shared/open.ts';
+import type { Age } from '../shared/place.ts';
 import { Turns } from '../shared/turns.ts';
 import type { Engine } from './engine.ts';
 import type { Answer, ChatRow, Result, Told } from './rows.ts';
@@ -12,10 +13,21 @@ export interface Side {
   before(command: string, chat: string): Promise<Given>;
   /** Prepares folders and notes for the job, before the chat reads the answer. */
   after(chat: string, reply: Reply): Promise<void>;
+  /** Before the first command. The port is known only now. */
+  open?(where: { project: string; state: string; port: number }): Promise<void>;
+  /** Puts back what is missing in .cardcrew/. */
+  layOut?(): Promise<void>;
+  /** How long ago its chats gave their last sign of work. */
+  ages?(): Age[];
+  /** The work that lies in the folder of a card, as a commit. */
+  saved?(card: string, round: number): Promise<{ sha: string | null } | null>;
+  /** Comes when nothing is under way any more. */
+  idle?(): Promise<void>;
 }
 
 /** Why a command was not carried out, before the rules were even asked. */
-export type Slip = 'NOTHING' | 'TROUBLE' | 'UNREADABLE' | 'NO_COMMAND' | 'NO_REASON' | 'NO_PROBLEM' | 'EMPTY' | 'EVIDENCE' | 'TOUCHED' | 'WARNINGS';
+export type Slip =
+  'NOTHING' | 'TROUBLE' | 'UNREADABLE' | 'NO_COMMAND' | 'NO_REASON' | 'NO_PROBLEM' | 'EMPTY' | 'EVIDENCE' | 'TOUCHED' | 'WARNINGS' | 'PROBLEMS';
 
 /** What the answer says besides. It is kept with the answer, because that may have to be given again. */
 export interface More {
@@ -47,7 +59,7 @@ export interface Said {
   result: Result | { ok: false; code: Slip };
   more?: More;
 }
-export interface Reply {
+export interface Reply extends Prepared {
   no: number;
   /** The last answer did not arrive, so it comes again. */
   again?: true;
@@ -76,6 +88,8 @@ export interface DeskParts {
   now: () => number;
   /** How many seconds a chat of this app may wait. cut: its app has ended the last wait. */
   waits: (app: string, cut: boolean) => number;
+  /** Makes the text that the chat reads, and says what has to lie ready for it. */
+  speak?: (chat: string, reply: Reply) => Promise<Prepared>;
 }
 
 /** The last answer of a chat, as the database keeps it. */
@@ -123,7 +137,9 @@ export class Desk {
     return this.#turns.take(chat, async (hurry) => {
       if (gone.aborted) return null;
       const reply = await this.#answer(command, chat, seen, side, gone, hurry);
-      if (reply) await side.after(chat, reply);
+      if (!reply) return null;
+      Object.assign(reply, await this.#parts.speak?.(chat, reply));
+      await side.after(chat, reply);
       return reply;
     });
   }

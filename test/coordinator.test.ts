@@ -60,8 +60,10 @@ test(
   withSite(async (site) => {
     const code = site.c.codes.line('crew', 'test', site.now).code;
     const { body } = await ask(site.c.port, '/v1/join', { body: { project: site.c.project, code } });
-    deepEqual(Object.keys(body).sort(), ['app', 'id', 'name', 'ok', 'role']);
-    equal((await chatKey(site.state, body.id))!.length, 64);
+    deepEqual(Object.keys(body).sort(), ['app', 'id', 'name', 'ok', 'role', 'text']);
+    const key = (await chatKey(site.state, body.id))!;
+    equal(JSON.stringify(body).includes(key), false);
+    equal(key.length, 64);
     equal(existsSync(path.join(site.p.root, '.cardcrew', 'chats')), false, 'nothing of it is in the project');
   }),
 );

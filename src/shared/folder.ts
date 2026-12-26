@@ -109,6 +109,13 @@ export async function changedIn(root: string, files: string[], more: string[] = 
     .filter((file) => covers(files, file, more));
 }
 
+/** Files and folders of the owner that git ignores. A folder counts as one. */
+export async function ignoredIn(root: string): Promise<string[]> {
+  const env = await withoutHooks(root);
+  const { out } = await git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], { cwd: root, owner: true, env });
+  return parts(out);
+}
+
 /**
  * On Windows git cannot replace a file that is open in another program, and it notices that only halfway. If the file is to be deleted, it even
  * goes on and leaves it behind. Giving a file its own name changes nothing, but it fails in the same cases.

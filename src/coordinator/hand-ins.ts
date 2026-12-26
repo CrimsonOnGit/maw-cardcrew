@@ -17,7 +17,7 @@ export class HandIns {
   readonly #tester: Tester;
   /** For each card the check that is under way. waits: does somebody still wait for it? */
   readonly #open = new Map<string, { stop: AbortController; waits: () => boolean; over: Promise<void> }>();
-  /** When a chat asked for its own check. If it asks again meanwhile, the first time counts. */
+  /** When a check began that a chat waits for. If it asks again meanwhile, the first time counts. */
   readonly #since = new Map<string, number>();
 
   constructor(parts: Parts) {
@@ -30,6 +30,7 @@ export class HandIns {
     const { engine, now } = this.#parts,
       started = engine.startCheck(chat, card, round, sha, untouched, now());
     if (!started.ok || started.note === 'repeat') return started;
+    if (started.note !== 'replaced') this.#since.set(chat, now());
     const waits = (): boolean =>
       engine.db.has("select 1 from jobs where chat = ? and card = ? and try = ? and kind = 'work' and checking = 1 and sha = ?", chat, card, round, sha);
     this.#work(
@@ -106,6 +107,15 @@ export class HandIns {
       },
       () => waits() && engine.askAgain(id, now()),
     );
+  }
+
+  /** Since when the check of this chat goes on. */
+  since(chat: string): number | undefined {
+    return this.#since.get(chat);
+  }
+  /** Installs packages in the folder of a chat, if it would not find them there. Never any that the owner has not allowed. */
+  async prepare(dir: string, sha: string): Promise<void> {
+    if (!(await this.#toAllow(sha)).length) await this.#tester.setUp(dir, sha);
   }
 
   /** Something has changed. A check stops if its card has left the chat meanwhile, so that it does not take the place of another one. */

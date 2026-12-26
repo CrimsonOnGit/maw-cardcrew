@@ -11,6 +11,8 @@ export interface Around {
   others: Others;
   /** Why this card waits for a click of the owner. */
   clicks: (card: string) => 'packages' | 'protected';
+  /** The card has left the chat, so a file that stayed behind cannot be asked for any more. */
+  handedIn?: boolean;
 }
 
 const LOST = 'The answer to your last command did not arrive, so here it is again.';
@@ -53,7 +55,7 @@ export function afterCommand(said: Said, around: Around): string {
   switch (command) {
     case 'submit':
     case 'check':
-      return behind(me, more.left ?? [], more.ignored ?? []);
+      return behind(me, more.left ?? [], more.ignored ?? [], around.handedIn);
     case 'need': {
       const where = folder(more.card!, said.try!),
         yes =
