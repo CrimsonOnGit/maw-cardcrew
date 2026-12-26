@@ -1,0 +1,127 @@
+// "Needs you": everything that waits for the owner, the most important first.
+import type { Folder } from '../shared/folder.ts';
+import { short } from '../shared/texts.ts';
+import type { Db } from './db.ts';
+import type { Asks } from './engine.ts';
+import type { Stopped } from './line.ts';
+import type { ChatRow, FeatureRow, PlanRow } from './rows.ts';
+import { cardOf } from './rules/cards.ts';
+import { failsAgain, featureOf } from './rules/features.ts';
+import { laterOf } from './rules/goals.ts';
+import { bodyOf, waitingPlan } from './rules/plans.ts';
+
+export type Who = Pick<ChatRow, 'id' | 'name' | 'app' | 'pc'>;
+
+type Entry =
+  /** changes: titles of finished features that this plan builds anew. */
+  | { kind: 'plan'; plan: number; about: string; changes: string[] }
+  | { kind: 'commands'; plan: number }
+  /** New packages, or a protected file. */
+  | { kind: 'click'; card: string }
+  /** note: the plan that says what the owner has to do. */
+  | { kind: 'broken'; output: string; note: number | null }
+  | { kind: 'line'; why: Stopped['why']; text: string }
+  | { kind: 'prototype'; goal: number; features: string[] }
+  | { kind: 'try'; feature: string }
+  /** It failed again and again. One of the two is ''. */
+  | { kind: 'again'; card: string; feature: string }
+  | { kind: 'review'; card: string }
+  | { kind: 'stopped'; card: string }
+  | { kind: 'given back'; about: string; reasons: string[] }
+  | { kind: 'pc'; pc: string; name: string }
+  | { kind: 'wake'; chats: Who[] }
+  /** They took jobs and did nothing. */
+  | { kind: 'lazy'; chats: Who[] }
+  | { kind: 'planner' }
+  | { kind: 'chat' }
+  /** A chat with a stronger model may manage what the others did not. */
+  | { kind: 'stronger'; cards: string[] }
+  | { kind: 'stage'; goal: number; later: string[] }
+  | { kind: 'slow'; card: string; chat: string }
+  | { kind: 'edits'; files: string[] }
+  | { kind: 'folder'; by: number; why: string; files: string[]; text: string }
+  | { kind: 'list'; item: number; text: string }
+  | { kind: 'ideas'; count: number };
+/** id: stays the same as long as it is the same thing. */
+export type Need = Entry & { id: string };
+
+export interface Around {
+  asks: Asks;
+  stopped: Stopped | null;
+  folder: Folder | null;
+}
+
+export function needs(db: Db, { asks, stopped, folder }: Around): Need[] {
+  return [
+    ...plans(db, asks),
+    ...asks.clicks.map((card): Need => ({ id: `click:${card}`, kind: 'click', card })),
+    ...(db.number('broken') ? [{ id: 'broken', kind: 'broken', output: db.text('broken_output'), note: asks.note } as const] : []),
+    ...(stopped ? [{ id: 'line', kind: 'line', why: stopped.why, text: stopped.why === 'git' ? stopped.text : '' } as const] : []),
+    ...toTry(db, asks),
+    ...asks.reviewer.map((card): Need => ({ id: `review:${card}`, kind: 'review', card })),
+    ...crew(db, asks),
+    ...asks.stages.map((goal): Need => ({ id: `stage:${goal}`, kind: 'stage', goal, later: laterOf(db, goal) })),
+    ...asks.slow.map((card): Need => ({ id: `slow:${card}`, kind: 'slow', card, chat: cardOf(db, card)!.worker ?? '' })),
+    ...(asks.edits.length ? [{ id: 'edits', kind: 'edits', files: asks.edits } as const] : []),
+    ...(folder?.state === 'behind'
+      ? [{ id: 'folder', kind: 'folder', by: folder.by, why: folder.why ?? '', files: folder.files ?? [], text: folder.text ?? '' } as const]
+      : []),
+    ...asks.list.map(({ id, text }): Need => ({ id: `list:${id}`, kind: 'list', item: id, text })),
+    ...(asks.ideas ? [{ id: 'ideas', kind: 'ideas', count: asks.ideas } as const] : []),
+  ];
+}
+
+function plans(db: Db, asks: Asks): Need[] {
+  const all: Need[] = [],
+    plan = waitingPlan(db);
+  if (plan) all.push({ id: `plan:${plan.id}`, kind: 'plan', plan: plan.id, about: plan.about, changes: finishedOnes(db, plan) });
+  if (asks.commands) all.push({ id: `commands:${asks.commands}`, kind: 'commands', plan: asks.commands });
+  return all;
+}
+function finishedOnes(db: Db, plan: PlanRow): string[] {
+  const { news, features } = bodyOf(plan),
+    fresh = new Set(news.map(({ id }) => id));
+  return features
+    .filter(({ finish }) => fresh.has(finish))
+    .map(({ id }) => featureOf(db, id))
+    .filter((old) => old?.state === 'works')
+    .map((old) => old!.title);
+}
+
+/** The features of a prototype stand in its entry, and not each on its own. */
+function toTry(db: Db, asks: Asks): Need[] {
+  const features = db.all<FeatureRow>("select * from features where state = 'try' order by rowid"),
+    again = features.filter(failsAgain),
+    others = features.filter((feature) => !failsAgain(feature));
+  return [
+    ...asks.prototypes.map((goal): Need => {
+      const mine = others.filter(({ of_goal }) => of_goal === goal).map(({ id }) => id);
+      return { id: `prototype:${goal}`, kind: 'prototype', goal, features: mine };
+    }),
+    ...others
+      .filter(({ of_goal }) => of_goal === null || !asks.prototypes.includes(of_goal))
+      .map(({ id, round }): Need => ({ id: `try:${id}:${round}`, kind: 'try', feature: id })),
+    ...asks.stuck.map((card): Need => ({ id: `again:${card}`, kind: 'again', card, feature: '' })),
+    ...again.map(({ id, round }): Need => ({ id: `again:${id}:${round}`, kind: 'again', card: '', feature: id })),
+  ];
+}
+
+/** Who is missing. */
+function crew(db: Db, asks: Asks): Need[] {
+  const all: Need[] = [],
+    who = (id: string): Who => {
+      const { name, app, pc } = db.one<ChatRow>('select * from chats where id = ?', id)!;
+      return { id, name: short(name), app, pc };
+    },
+    about = asks.planJob ?? '',
+    stronger = asks.stronger.filter((card) => !asks.stuck.includes(card));
+  if (asks.planner && asks.reasons.length) all.push({ id: `given back:${about}`, kind: 'given back', about, reasons: asks.reasons });
+  else if (asks.planner && about.startsWith('card:')) all.push({ id: `stopped:${about.slice(5)}`, kind: 'stopped', card: about.slice(5) });
+  for (const pc of asks.pcs) all.push({ id: `pc:${pc}`, kind: 'pc', pc, name: db.one<{ name: string }>('select name from pcs where id = ?', pc)!.name });
+  if (asks.wake.length) all.push({ id: 'wake', kind: 'wake', chats: asks.wake.map(who) });
+  if (asks.lazy.length) all.push({ id: 'lazy', kind: 'lazy', chats: asks.lazy.map(who) });
+  if (asks.planner && !asks.reasons.length && !about.startsWith('card:')) all.push({ id: 'planner', kind: 'planner' });
+  if (asks.chats) all.push({ id: 'chat', kind: 'chat' });
+  if (stronger.length) all.push({ id: 'stronger', kind: 'stronger', cards: stronger });
+  return all;
+}

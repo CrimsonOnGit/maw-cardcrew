@@ -334,7 +334,7 @@ export function shapePlan(input: ShapeInput): Said & { wanted: Wanted[] } {
 }
 
 /** The cards that could be open at the same time. */
-export function sideBySide(plan: { cards: Card[] }, done: Set<string> = new Set()): string[] {
+export function sideBySide(plan: { cards: Pick<Card, 'id' | 'change' | 'rely_on' | 'after'>[] }, done: Set<string> = new Set()): string[] {
   const open: { id: string; change: string[]; rely: string[] }[] = [];
   for (const card of plan.cards) {
     if (done.has(card.id) || !card.after.every((id) => done.has(id))) continue;

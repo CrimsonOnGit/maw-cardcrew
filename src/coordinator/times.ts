@@ -11,6 +11,10 @@ export const TIMES = {
   online: 30 * MINUTE,
   /** It will ask again by itself: a chat that waits asks at least this often. */
   listening: 2 * MINUTE,
+  /** A chat with a job looks quiet on the page after so long without a sign of work. */
+  still: 5 * MINUTE,
+  /** A chat that has said nothing for so long is not expected back. */
+  left: 12 * HOUR,
   /** A card that waits for a file gets it next. */
   patience: 15 * MINUTE,
   /** A chat without a job is told to stop. */

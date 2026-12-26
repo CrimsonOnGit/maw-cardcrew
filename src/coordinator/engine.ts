@@ -255,6 +255,13 @@ export class Engine {
   useCommands(commands: Commands, now: number): void {
     this.#do(now, (db) => Object.entries({ ...commands, new_check: '' }).forEach(([name, command]) => db.set(name, command)));
   }
+  /** In which app the chats of the crew run, and on which plan of that app: as many as it allows are useful at most. */
+  chatsUse(app: string, plan: string, now: number): void {
+    this.#do(now, (db) => {
+      db.set('chats_app', app);
+      db.set('chats_plan', plan);
+    });
+  }
   /** Names that the owner adds: protected files. */
   protect(names: string[], now: number): void {
     this.#do(now, (db) => db.set('protected', JSON.stringify(names)));

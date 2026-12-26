@@ -22,6 +22,7 @@ import { Line } from './line.ts';
 import { Live } from './live.ts';
 import { orders } from './orders.ts';
 import { checkPlan } from './plan-check.ts';
+import { picture } from './picture.ts';
 import { writePlanFile } from './plan-file.ts';
 import { pathsOf } from './rules/cards.ts';
 import { Runner } from './runner.ts';
@@ -112,7 +113,15 @@ export class Coordinator {
     });
     this.desk = new Desk({ engine, orders: hands, now, waits, speak: (...what) => this.speaker.say(...what) });
     this.side = settings.side?.(vault, engine) ?? this.#place(settings);
-    this.#live = new Live(() => ({ project, asks: engine.asks(now()) }));
+    this.#live = new Live(() =>
+      picture({
+        engine,
+        now: now(),
+        project: { id: project, name: path.basename(root), root: root.replaceAll('\\', '/'), branch },
+        stopped: this.line.stopped,
+        folder: this.line.folder,
+      }),
+    );
     this.#lining = new Again(async () => {
       while (await this.line.tick());
     });

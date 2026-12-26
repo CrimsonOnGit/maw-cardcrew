@@ -262,11 +262,14 @@ test(
   withSite(async (site) => {
     const key = site.c.keys.owner;
     const before = (await ask(site.c.port, '/o/picture', { key })).body;
-    equal(before.project, site.c.project);
+    deepEqual(before.project, { id: site.c.project, name: path.basename(site.p.root), root: site.p.root.replaceAll('\\', '/'), branch: 'main' });
     site.c.engine.request('A game', true, site.now);
     const after = (await ask(site.c.port, '/o/picture', { key })).body;
     notEqual(after.seq, before.seq);
-    equal(after.asks.planner, true, 'a planner is missing');
+    deepEqual(
+      after.needs.map(({ kind }: { kind: string }) => kind),
+      ['planner'],
+    );
   }),
 );
 
