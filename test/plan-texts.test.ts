@@ -135,6 +135,7 @@ test('a feature that does not work, a report, a stopped card, and a broken proje
     report!,
     /Find the cause yourself first\. Name the feature that you repair again, or make a new one for the repair, with a finish card, a proof and steps to try\./,
   );
+  for (const text of [feature!, report!, repair!]) match(text, /\n\nTo run something there: \.\/\.cardcrew\/crew run \S+ 'the command'\n\n/);
   match(repair!, /The end of the output:\n {2}\| Error: boom\n/);
   match(repair!, /only \{"for_owner": \["what your user has to do"\]\}\./);
   match(card!, /Card C07 is stopped and needs your decision\.\n\nWhy it stopped:\n {2}\| cedar: needs lib\/parse\.js\n/);

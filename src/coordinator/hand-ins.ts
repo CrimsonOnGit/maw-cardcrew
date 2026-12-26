@@ -73,6 +73,9 @@ export class HandIns {
     const sha = this.#card(card)?.sha;
     return sha ? this.#toAllow(sha) : [];
   }
+  async bringsPackages(sha: string): Promise<boolean> {
+    return (await this.#toAllow(sha)).length > 0;
+  }
   /** "Allow". */
   async allow(id: string): Promise<Result> {
     const { engine, now } = this.#parts,

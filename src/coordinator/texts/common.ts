@@ -5,6 +5,8 @@ import { short } from '../../shared/texts.ts';
 export const CREW = './.cardcrew/crew';
 /** next, maple-8f2a: ./.cardcrew/crew next maple-8f2a */
 export const run = (command: string, me: string, file = ''): string => `${CREW} ${command} ${me}${file && ` '${file}'`}`;
+/** For anything that a chat wants to try itself. */
+export const runThis = (me: string): string => run('run', me, 'the command');
 export const nowRun = (me: string): string => `Now run: ${run('next', me)}`;
 
 /** A name with one of these letters could mean something in a shell. It is named, but never put into a command. */

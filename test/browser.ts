@@ -74,6 +74,7 @@ export class Stage {
         desk: d.desk,
         side: { before: async () => ({}), after: async () => {} },
         help: () => '',
+        run: async () => null,
         join: () => Promise.reject(new Error('nobody joins')),
         owner: Object.fromEntries(BUTTONS.map((name) => [name, press(name)])),
         live: stage.live,

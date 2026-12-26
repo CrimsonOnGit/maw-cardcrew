@@ -82,6 +82,7 @@ await Server.open(
     desk,
     side: place(state, async ({ what, try: round }) => `w-${what}-${round}-${randomBytes(4).toString('hex')}`),
     help: () => '',
+    run: async () => null,
     join: async (code) => {
       const joined = engine.join(code, '', '', now());
       if (joined.ok) await saveChatKey(state, joined.id, joined.key);

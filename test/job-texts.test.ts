@@ -35,13 +35,17 @@ test('joining: the rules, the note file and the first command', () => {
   ok(text.startsWith('You are maple, in commands maple-8f2a. You have joined the crew.\n\nHow it works\n1. After every command, do what the answer says'));
   match(text, /\n7\. Run crew commands from this folder, one at a time: C:\/Users\/Max\/My Project\n8\. /);
   ok(text.endsWith('Your note file, for messages to the crew: .cardcrew/notes/maple.md\n\nNow run: ./.cardcrew/crew next maple-8f2a'));
-  ok(words(text) < 200, `${words(text)} words`);
+  match(
+    text,
+    /\n4\. Never say that something works unless you ran it\. Run it with \.\/\.cardcrew\/crew run, as your job shows: then it uses the same programs as the checks\.\n/,
+  );
+  ok(words(text) < 220, `${words(text)} words`);
   const more = join(ME, 'C:/Users/Max/My Project', { limit: true, checksOn: 'Windows' });
   match(
     more,
     /\n9\. Give every crew command a time limit of 5 minutes\.\n10\. The checks run on another PC, with Windows\. Write nothing that works only on this one\.\n/,
   );
-  ok(words(more) < 230, `${words(more)} words`);
+  ok(words(more) < 250, `${words(more)} words`);
 });
 
 test('a card, word for word', () => {
@@ -76,6 +80,7 @@ Notes from earlier tries:
   | cedar: sent it back: line 2 prints a stack trace
 
 To test it:                              ./.cardcrew/crew check maple-8f2a
+To run anything else in your folder:     ./.cardcrew/crew run maple-8f2a 'the command'
 When it is finished:                     ./.cardcrew/crew submit maple-8f2a   (the answer holds your next job)
 To change a file that is not listed:     ./.cardcrew/crew need maple-8f2a path/of/the/file
 If it cannot be done: write the reason into .cardcrew/notes/maple.md, then run ./.cardcrew/crew giveback maple-8f2a
@@ -139,6 +144,7 @@ const reviewed: ReviewCard = {
 test('a review shows the whole change behind a bar, and ends with the two commands', () => {
   const text = review('birch-77aa', reviewed, b);
   ok(text.startsWith('REVIEW for birch: card C09, Wire the command line (made by maple)\n\nGoal: Make'));
+  match(text, /\nLook and test there\. Changes you make in it are thrown away\.\nTo run something there: \.\/\.cardcrew\/crew run birch-77aa 'the command'\n/);
   match(text, /\nThe whole change of this card:\n\| \+a\n\| \+b\n\nThe card's own check has already passed, so look for what it misses/);
   match(text, /It already holds these lines:\nLine 1, what I ran and what I saw: \nLine 2, what I ran and what I saw: \nProblems I found: \n/);
   ok(
@@ -181,6 +187,7 @@ Your folder: .cardcrew/work/cli-1-try
 It is the finished project. Change nothing: nothing is taken from here.
 To start it: node cli.js
 To look at: out/page.html
+To run something there: ./.cardcrew/crew run birch-77aa 'the command'
 
 Do every step, like your user would:
   1. Run node cli.js 5 km m. It shows 5000 m.

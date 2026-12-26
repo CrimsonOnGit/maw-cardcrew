@@ -17,6 +17,7 @@ import { askedFile } from './asked-file.ts';
 import type { Db } from './db.ts';
 import { Desk, type DeskParts, type Side } from './desk.ts';
 import { Engine } from './engine.ts';
+import { Errands } from './errands.ts';
 import { HandIns } from './hand-ins.ts';
 import { Codes, Keys } from './keys.ts';
 import { Line } from './line.ts';
@@ -81,6 +82,7 @@ export class Coordinator {
   readonly codes: Codes;
   readonly speaker: Speaker;
   readonly side: Side;
+  readonly errands: Errands;
   readonly setup: Setup;
   readonly packages: Packages;
   readonly tryout: Tryout;
@@ -133,6 +135,11 @@ export class Coordinator {
     });
     this.desk = new Desk({ engine, orders: hands, now, waits, speak: (...what) => this.speaker.say(...what) });
     this.side = settings.side?.(vault, engine) ?? this.#place(settings);
+    this.errands = new Errands({
+      ...{ db: engine.db, runner: this.runner, side: this.side, root },
+      bringsPackages: (sha) => this.hand.bringsPackages(sha),
+      waits: (app) => waits(app, false),
+    });
     const log = settings.log ?? console.error;
     this.setup = new Setup(this.parts, () => this.#changed(), log);
     const shown = (): void => this.#live.changed(),
@@ -301,6 +308,7 @@ export class Coordinator {
       desk,
       side: { before: (...what) => ready.then(() => side.before(...what)), after: (...what) => ready.then(() => side.after(...what)) },
       help: (chat) => speaker.help(chat),
+      run: (...what) => ready.then(() => this.errands.run(...what)),
       live: this.#live,
       log,
       join: async (code, mark) => {

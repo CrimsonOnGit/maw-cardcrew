@@ -64,6 +64,8 @@ export async function crew({ args, cwd, mark, print, patience = PATIENCE }: Call
   const joins = command === 'join',
     key = joins ? '' : await chatKey(state, name);
   if (key === null) return end(unknownName(name));
+  if (command === 'run' && !oneCommand(rest).trim())
+    return end(`Say what should run, in quotes behind your name. For example: ./.cardcrew/crew run ${name} 'node --version'`);
   const file = path.join(root, '.cardcrew', 'notes', `.${joins ? 'new' : name}.json`),
     memory = await recall(file);
   const remember = (more: Partial<Memory>, to = file): Promise<boolean> =>
@@ -82,7 +84,9 @@ export async function crew({ args, cwd, mark, print, patience = PATIENCE }: Call
       await where(),
       command,
       key,
-      joins ? { code: name, mark } : { seen: memory.seen, ...(command === 'need' ? { path: rest.join(' ') } : {}) },
+      joins
+        ? { code: name, mark }
+        : { seen: memory.seen, ...(command === 'need' ? { path: rest.join(' ') } : command === 'run' ? { command: oneCommand(rest) } : {}) },
     );
     if (said?.status === 200 && said.body.text !== undefined) {
       const { text, no, id, app } = said.body;
@@ -100,6 +104,15 @@ export async function crew({ args, cwd, mark, print, patience = PATIENCE }: Call
   if (joins) return end(OFF);
   await remember({ missed: memory.missed + 1 });
   return end(memory.missed < 3 ? OFF : stillOff(name), 0);
+}
+
+/** One word is a whole command for sh. Several words are its parts, and each stays one word. */
+function oneCommand(words: string[]): string {
+  if (words.length < 2) return words[0] ?? '';
+  // cmd knows no single quotes, so a command between them arrives in pieces.
+  const all = words.join(' ');
+  if (/^'[^]*'$/.test(all) && words[0] !== "'") return all.slice(1, -1);
+  return words.map((word) => (/^[\w./:=@%+,-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`)).join(' ');
 }
 
 /** The nearest one counts: the project, or the folder of a card. */

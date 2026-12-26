@@ -21,6 +21,8 @@ export interface Side {
   ages?(chat?: string): Age[];
   /** The work that lies in the folder of a card, as a commit. */
   saved?(card: string, round: number): Promise<Saved | null>;
+  /** The folder of a job that a chat has. A planner looks at the project itself. null: it is not there. */
+  folderOf?(job: Omit<Folder, 'chat'>): Promise<string | null>;
   /** The folders of all jobs, for how many seconds nothing has changed in one, and one is deleted. */
   folders?(): Folder[];
   quiet?(folder: Folder): number;

@@ -48,6 +48,7 @@ export class Porch {
         desk: { knows: () => false, carryOut: async () => null },
         side: { before: async () => ({}), after: async () => {} },
         help: () => '',
+        run: async () => null,
         join: async () => ({ ok: false, text: 'The project is not ready yet. Ask your user.' }),
         owner: {
           'first-version': () => porch.#next(() => porch.#save()),

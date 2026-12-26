@@ -20,6 +20,8 @@ export interface ServerParts {
   join: (code: string, mark: string) => Promise<object>;
   /** The list of commands, and the job of this chat. */
   help: (chat: string) => string;
+  /** Runs a command in the folder of this chat. null: nobody hears the answer any more. */
+  run: (chat: string, command: string, gone: AbortSignal) => Promise<string | null>;
   /** What the buttons of the page do. */
   owner: Record<string, (body: Fields) => unknown>;
   live: Live;
@@ -150,7 +152,7 @@ export class Server {
   }
 
   async #chat(command: string, request: IncomingMessage, response: ServerResponse): Promise<object | undefined> {
-    const { project, keys, desk, side, join, help } = this.#parts,
+    const { project, keys, desk, side, join, help, run } = this.#parts,
       body = await read(request, CHAT_LIMIT);
     if (body.project !== project) throw new No(503, 'project');
     if (command === 'show') return this.#show(body);
@@ -158,10 +160,16 @@ export class Server {
     const chat = keys.chat(keyIn(request));
     if (!chat) throw new No(401, 'key');
     if (command === 'help') return { text: help(chat.id) };
-    if (!desk.knows(command)) throw new No(404, 'nothing here');
+    if (command !== 'run' && !desk.knows(command)) throw new No(404, 'nothing here');
     const gone = new AbortController();
     response.on('close', () => response.writableEnded || gone.abort());
     if (response.destroyed) gone.abort();
+    if (command === 'run') {
+      const answer = await run(chat.id, text(body.command), gone.signal);
+      if (answer !== null) return { text: answer };
+      response.destroy();
+      return undefined;
+    }
     const seen = Number.isSafeInteger(body.seen) ? (body.seen as number) : 0;
     // Everything else that a command needs lies in the folders of the chat.
     const asked: Side = {

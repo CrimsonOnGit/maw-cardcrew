@@ -22,11 +22,12 @@ export interface Where {
 const forSh = (file: string): string => file.replaceAll('\\', '/').replace(/[$`"]/g, '\\$&');
 const forCmd = (file: string): string => file.replaceAll('%', '%%');
 
-/** On Windows another program stands between the shell and the command, so the command could not see that the shell is gone. */
+/** On Windows another program stands between the shell and the command, so the command could not see that the shell is gone. And Git Bash makes Windows paths out of words that look like its own, but what a chat wants to run must stay as it is. */
 const shText = ({ node, tool }: Program): string => `#!/bin/sh
 CREW_SHELL=
 { read -r CREW_SHELL < /proc/$PPID/winpid; } 2> /dev/null
 export CREW_SHELL
+[ "$1" = run ] && export MSYS2_ARG_CONV_EXCL='*'
 exec "${forSh(node)}" "${forSh(tool)}" "$@"
 `;
 /** cmd reads a file in the letters of the country, unless it is told otherwise. */

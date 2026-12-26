@@ -21,6 +21,8 @@ export interface State {
   seconds: number;
   /** The end of what it has printed. */
   output: string;
+  /** Once it is over. null: it did not end by itself. */
+  code?: number | null;
 }
 export interface Options {
   /** Half of the processor cores, unless the checks of this project disturb each other. */
@@ -37,6 +39,7 @@ interface Check {
   /** When it was last looked at. */
   at: number;
   ms: number;
+  code?: number | null;
   command?: Command;
   timer?: NodeJS.Timeout;
   over: Promise<State | null>;
@@ -123,7 +126,12 @@ export class Runner {
 
   #stateOf(check: Check): State {
     const open = check.state === 'waiting' || check.state === 'running' ? this.#now() - check.at : 0;
-    return { state: check.state, seconds: Math.round((check.ms + open) / 1000), output: check.command?.output() ?? '' };
+    return {
+      state: check.state,
+      seconds: Math.round((check.ms + open) / 1000),
+      output: check.command?.output() ?? '',
+      ...(check.code === undefined ? {} : { code: check.code }),
+    };
   }
 
   #next(): void {
@@ -159,6 +167,7 @@ export class Runner {
     const { code } = await check.command.ended;
     clearTimeout(check.timer);
     this.#count(check);
+    check.code = code;
     check.state = late ? 'timeout' : code === 0 ? 'passed' : 'failed';
     check.finish(this.#stateOf(check));
   }

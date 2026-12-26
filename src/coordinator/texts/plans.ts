@@ -1,6 +1,6 @@
 // The words of a planning job: a goal, a stage, a repair, a stopped card, a broken project.
 import { short } from '../../shared/texts.ts';
-import { list, numbered, planFile, run, type Others } from './common.ts';
+import { list, numbered, planFile, run, runThis, type Others } from './common.ts';
 import { CUT } from './how-to-cut.ts';
 
 interface Note {
@@ -168,7 +168,9 @@ Look at the project in ${project}. Then write only new cards into ${file}, in th
       }
     }
   })();
-  return `PLAN JOB for ${short(me)}. ${text}${around(scene, others)}
+  // Who looks for a cause must see the same as the checks.
+  const see = ['feature', 'report', 'repair'].includes(about.kind) ? `\n\nTo run something there: ${runThis(me)}` : '';
+  return `PLAN JOB for ${short(me)}. ${text}${see}${around(scene, others)}
 
 ${CUT}
 

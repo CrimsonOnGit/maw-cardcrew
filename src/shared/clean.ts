@@ -21,7 +21,7 @@ const BREAKS = /\r\n|[\n\r\u0085\u2028\u2029]/g;
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 
 const CARD_FOLDER = String.raw`\.cardcrew[\\/]+(?:work[\\/]+[A-Za-z0-9_-]+|line)[\\/]+`;
-const COMMANDS = 'next|check|submit|need|giveback|approve|changes|plan|join|help';
+const COMMANDS = 'next|check|run|submit|need|giveback|approve|changes|plan|join|help';
 /** The start of the crew command, then what belongs to it: the command, the name of a chat, and one more word if the line ends there. */
 const CREW = String.raw`\.cardcrew[\\/]+crew(?:\.cmd)?(?!\.?[\w-])(?:["']?[ \t]+(?:${COMMANDS})\b(?:[ \t]+[a-z]+-[0-9a-f]{4}\b)?(?:[ \t]+[^\s'"\x60)\]]+(?=['"\x60)\]]*[ \t]*$))?)?`;
 

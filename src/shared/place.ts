@@ -227,6 +227,13 @@ export class Place {
     const { sha, left, skipped } = await this.#take(job);
     return { sha: sha && sha !== job.start ? sha : null, behind: { files: [...new Set([...skipped, ...left])], unread: false }, skipped };
   }
+  /** For a command that a chat runs there. For a moment it waits until the packages are installed. */
+  async folderOf({ kind, what, try: round }: Omit<Folder, 'chat'>): Promise<string | null> {
+    if (kind === 'plan') return this.root;
+    const dir = this.#folder(kind, what, round);
+    await this.#installed(dir);
+    return existsSync(dir) ? dir : null;
+  }
   folders(): Folder[] {
     const found = new Map<string, Folder>();
     for (const job of Object.values(this.#store.all))

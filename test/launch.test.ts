@@ -29,6 +29,9 @@ test(
     for (const dir of [p.root, card]) {
       const { stdout } = await execute('sh', ['-c', './.cardcrew/crew need maple-8f2a "my file.js"'], { cwd: dir });
       deepEqual(JSON.parse(stdout).words, ['need', 'maple-8f2a', 'my file.js']);
+      // Git Bash would make a Windows path out of a word that looks like one of its own.
+      const run = await execute('sh', ['-c', `./.cardcrew/crew run maple-8f2a '/usr/x --to=/tmp/y' /c/z`], { cwd: dir });
+      deepEqual(JSON.parse(run.stdout).words, ['run', 'maple-8f2a', '/usr/x --to=/tmp/y', '/c/z']);
       deepEqual(JSON.parse(await read(dir, '.cardcrew/where.json')), where);
       if (!windows) continue;
       const cmd = await execute('cmd.exe', ['/d', '/c', '.\\.cardcrew\\crew.cmd next maple-8f2a'], { cwd: dir });
