@@ -4,6 +4,9 @@ import type { Engine, FeatureRow } from './engine.ts';
 import type { HandIns } from './hand-ins.ts';
 import type { Codes } from './keys.ts';
 import type { Line } from './line.ts';
+import { joinLine, most, settingOf } from '../shared/apps.ts';
+import { planPage } from './plan-page.ts';
+import type { Setup } from './setup.ts';
 import { UNKNOWN, type CardRow, type Code, type Result } from './rows.ts';
 import { laterOf } from './rules/goals.ts';
 import { waitingPlan } from './rules/plans.ts';
@@ -20,6 +23,9 @@ export interface OwnerParts {
   line: Line;
   hand: HandIns;
   codes: Codes;
+  setup: Setup;
+  /** The project folder, as the system writes it. */
+  root: string;
   /** Seconds. */
   now: () => number;
   /** The files of a chat on this PC, as a commit. null: they cannot be read right now. */
@@ -35,6 +41,7 @@ const WORDS: Partial<Record<Refusal, string>> = {
   NEEDED: 'The plan needs this card, so it cannot be dropped alone. Write a new request instead.',
   LANDING: 'This card is being tested for the project right now, so it is too late.',
   PROBLEMS: 'The plan no longer fits to what was built meanwhile. It went back to the planner.',
+  BUSY: 'The project is being tested right now. Wait until that is over.',
   UNREAD: 'The files of this card cannot be read right now. Another program may hold them open. Try again in a minute.',
 };
 const no = (code: Refusal, problems?: string[]): Done => ({ ok: false, code, text: WORDS[code] ?? CHANGED, ...(problems ? { problems } : {}) });
@@ -42,6 +49,7 @@ const said = (result: Result): Done => (result.ok ? result : no(result.code, res
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const number = (value: unknown): number => (Number.isSafeInteger(value) ? (value as number) : -1);
+const files = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.map((file) => text(file).replaceAll('\\', '/')).filter(Boolean))] : []);
 /** The answers of a form, one line each. */
 const lines = (answers: [string, unknown][]): string =>
   answers
@@ -103,6 +111,11 @@ function requests({ engine, now }: OwnerParts): Actions {
 function plans({ engine, hand, now }: OwnerParts): Actions {
   const read = (plan: unknown): boolean => waitingPlan(engine.db)?.id === number(plan);
   return {
+    /** Everything that the plan page shows. */
+    plan: ({ plan }) => {
+      const page = planPage(engine.db, number(plan));
+      return page ? { ok: true, ...page } : no('STALE');
+    },
     'plan/approve': ({ plan }) => (read(plan) ? said(engine.approvePlan(now())) : no('STALE')),
     'plan/answer': ({ plan, text: words }) => {
       if (!read(plan)) return no('STALE');
@@ -145,9 +158,15 @@ async function workOn({ db }: Engine, save: OwnerParts['save'], id: string): Pro
   return here ? save(id, card.try) : { saved: null };
 }
 
-function crew({ engine, codes, save, now }: OwnerParts): Actions {
+function crew({ engine, codes, save, now, root }: OwnerParts): Actions {
   return {
-    code: ({ role, app, fresh }) => codes.line(role === 'planner' ? 'planner' : 'crew', text(app), now(), !!fresh),
+    /** Everything that "Add a chat" shows for this app. plan: free or paid. */
+    code: ({ role: given, app: name, plan, fresh }) => {
+      const role = given === 'planner' ? 'planner' : 'crew',
+        app = text(name),
+        line = codes.line(role, app, now(), !!fresh);
+      return { ok: true, ...line, text: joinLine(role, line.code), folder: root, setting: settingOf(app), most: most(app, text(plan)) };
+    },
     chats: ({ app, plan }) => {
       engine.chatsUse(text(app), text(plan), now());
       return { ok: true };
@@ -167,8 +186,16 @@ function crew({ engine, codes, save, now }: OwnerParts): Actions {
   };
 }
 
-function project({ engine, line, now }: OwnerParts): Actions {
+function project({ engine, line, setup, now }: OwnerParts): Actions {
   return {
+    commands: ({ setup: packages, check, start, protected: safe, exempt }) =>
+      said(
+        setup.use(
+          { setup: text(packages), check: text(check), start: text(start) },
+          { ...(safe ? { protected: files(safe) } : {}), ...(exempt ? { exempt: files(exempt) } : {}) },
+        ),
+      ),
+    'commands/copy': ({ files: chosen }) => said(setup.copy(files(chosen))),
     'test-main': () => {
       engine.testMain(now());
       return { ok: true };

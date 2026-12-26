@@ -1,5 +1,5 @@
 // A picture in which everything happens at once. For the tests of the page.
-import type { Need, Picture, Seat, ShownCard } from '../src/coordinator/picture.ts';
+import { emptyPicture, type Need, type Picture, type Seat, type ShownCard } from '../src/coordinator/picture.ts';
 
 export const chat = (name: string, word: Seat['word'], more: Partial<Seat> = {}): Seat =>
   ({ id: name, name, app: 'Claude Code', role: 'crew', pc: '', word, job: '', ago: 12, ...more }) as Seat;
@@ -23,7 +23,7 @@ const LONG = 'A_very_long_name_without_any_space_that_somebody_has_given_to_a_ca
 /** One of each kind. */
 export const NEEDS: Need[] = [
   { id: 'plan:1', kind: 'plan', plan: 1, about: '', changes: ['Type numbers'] },
-  { id: 'commands:1', kind: 'commands', plan: 1 },
+  { id: 'commands:1', kind: 'commands', plan: 1, wants: [{ name: 'check', old: '', new: 'node --test' }] },
   { id: 'click:C1', kind: 'click', card: 'C1' },
   { id: 'broken', kind: 'broken', output: `Error: ${LONG}\n  at one\n  at two`, note: null },
   { id: 'line', kind: 'line', why: 'moved', text: '' },
@@ -48,22 +48,10 @@ export const NEEDS: Need[] = [
   { id: 'ideas', kind: 'ideas', count: 3 },
 ];
 
-export const quietPicture = (more: Partial<Picture> = {}): Picture => ({
-  project: { id: 'p1', name: 'converter', root: 'C:/converter', branch: 'main' },
-  paused: false,
-  alone: false,
-  needs: [],
-  limit: { text: 'No chat has joined yet.' } as Picture['limit'],
-  progress: { cards: { done: 0, all: 0 }, features: { done: 0, all: 0 } },
-  features: [],
-  lastHour: 0,
-  chats: [],
-  pcs: [],
-  cards: [],
-  line: [],
-  feed: [],
-  ...more,
-});
+export const quietPicture = (more: Partial<Picture> = {}): Picture => {
+  const empty = emptyPicture({ id: 'p1', name: 'converter', root: 'C:/converter', branch: 'main' });
+  return { ...empty, setup: { ...empty.setup, state: 'ready' }, ...more };
+};
 export const busyPicture = (more: Partial<Picture> = {}): Picture =>
   quietPicture({
     needs: NEEDS,

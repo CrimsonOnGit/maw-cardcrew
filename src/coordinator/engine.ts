@@ -278,6 +278,14 @@ export class Engine {
       db.set('tried', done ? 1 : 0);
     });
   }
+  /** Files that the owner protects, and files whose length does not count. */
+  nameFiles(names: { protected?: string[]; exempt?: string[] }, now: number): void {
+    this.#do(now, (db) => Object.entries(names).forEach(([key, files]) => db.set(key, JSON.stringify(files))));
+  }
+  /** While the commands of the project are open, no planner gets anything to do. */
+  holdPlans(on: boolean, now: number): void {
+    this.#do(now, (db) => db.set('hold_plans', on ? 1 : 0));
+  }
   /** Returns the number of the request. */
   request(text: string, prototype: boolean, now: number): number {
     return this.#do(now, (db) => goals.addGoal(db, text, prototype, now));

@@ -53,9 +53,13 @@ export class FakeChat {
     this.#root = root;
     this.#ways = ways;
   }
-  static async join(site: Site, ways: Ways = {}): Promise<FakeChat> {
-    const chat = new FakeChat(site.p.root, ways),
-      text = await chat.run('join', site.code(ways.role, ways.app));
+  static join(site: Site, ways: Ways = {}): Promise<FakeChat> {
+    return FakeChat.enter(site.p.root, site.code(ways.role, ways.app), ways);
+  }
+  /** With the code of a line that the owner has pasted. */
+  static async enter(root: string, code: string, ways: Ways = {}): Promise<FakeChat> {
+    const chat = new FakeChat(root, ways),
+      text = await chat.run('join', code);
     chat.me = /in commands (\S+)\./.exec(text)![1]!;
     return chat;
   }

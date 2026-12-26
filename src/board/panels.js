@@ -1,12 +1,14 @@
 // "Needs you": what each point says, and its buttons.
 import { h, sign } from './dom.js';
+import { changed } from './plan.js';
 import { cardOf, chatOf, count, featureOf, named } from './words.js';
 
 /**
  * @import { Shown } from './link.js'
  * @import { Need } from '../coordinator/picture.ts'
  * @import { Part } from './dom.js'
- * @typedef {{ picture: Shown, press: (name: string, body?: object) => void, copy: (text: string) => void }} Around
+ * @import { Sheet } from './sheets.js'
+ * @typedef {{ picture: Shown, press: (name: string, body?: object) => void, copy: (text: string) => void, open: (sheet: Sheet) => void, join: (role: 'crew' | 'planner') => void }} Around
  * @typedef {{ icon: string, title: string, body: Part[], acts?: Element[] }} Panel
  */
 
@@ -28,12 +30,18 @@ const where = (pc, picture) => (pc ? `on ${picture.pcs.find(({ id }) => id === p
 
 /** @type {{ [K in Need['kind']]: (need: Extract<Need, { kind: K }>, around: Around) => Panel }} */
 const PANELS = {
-  plan: ({ changes }) => ({
+  plan: ({ plan, changes }, { open }) => ({
     icon: 'planning',
     title: 'A plan waits for your answer',
     body: [p('Your planner has written a plan.'), changes.length > 0 && p('It changes what is finished already: ', h('b', null, changes.join(', ')), '.')],
+    acts: [button('Read the plan', () => open({ kind: 'plan', plan }), true)],
   }),
-  commands: () => ({ icon: 'box', title: 'The plan wants new commands', body: [p('They run on your PC, so nothing of it runs before your yes.')] }),
+  commands: ({ plan, wants }, { press }) => ({
+    icon: 'box',
+    title: 'The plan wants new commands',
+    body: [p('They run on your PC, so nothing of it runs before your yes.'), changed(wants)],
+    acts: [button('Allow', () => press('accept', { plan }), true), button('Send back', () => press('refuse', { plan }))],
+  }),
   click: ({ card }, { picture }) => ({
     icon: 'box',
     title: 'A card waits for your yes',
@@ -120,8 +128,18 @@ const PANELS = {
     title: `${chats.map(({ name }) => name).join(', ')} did nothing`,
     body: [p('It took three cards in a row and did nothing with them, so it was told to stop. Have a look at that chat. Another model may do better.')],
   }),
-  planner: () => ({ icon: 'planning', title: 'A planner is missing', body: [p('There is something to plan, and no planner chat is here.')] }),
-  chat: () => ({ icon: 'working', title: 'A chat is missing', body: [p('There is a card that none of your chats may take. One more chat can.')] }),
+  planner: (_, { join }) => ({
+    icon: 'planning',
+    title: 'A planner is missing',
+    body: [p('There is something to plan, and no planner chat is here.')],
+    acts: [button('Your planner', () => join('planner'), true)],
+  }),
+  chat: (_, { join }) => ({
+    icon: 'working',
+    title: 'A chat is missing',
+    body: [p('There is a card that none of your chats may take. One more chat can.')],
+    acts: [button('Add a chat', () => join('crew'), true)],
+  }),
   stronger: ({ cards }, { picture }) => ({
     icon: 'working',
     title: 'A stronger model may help',
@@ -187,12 +205,7 @@ export function needs(around, open, unfold) {
             );
           }),
         )
-      : h(
-          'p',
-          { class: 'calm' },
-          sign('done'),
-          around.picture.cards.length || around.picture.chats.length ? 'Nothing right now.' : 'Nothing yet. Write what you want built.',
-        ),
+      : h('p', { class: 'calm' }, sign('done'), 'Nothing right now.'),
   );
 }
 

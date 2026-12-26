@@ -4,24 +4,12 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import type { Picture } from '../src/coordinator/picture.ts';
-import { endBrowser, Stage, withPage } from './browser.ts';
+import { cutOff, endBrowser, withPage, withStage } from './browser.ts';
 import { busyPicture, card, chat, NEEDS, quietPicture } from './busy.ts';
 import { withSite, type Site } from './site.ts';
 
 after(endBrowser);
 
-type Size = Parameters<typeof withPage>[2];
-const withStage =
-  (picture: () => Picture, work: (stage: Stage, page: Page) => Promise<void>, how: Parameters<typeof Stage.open>[1] = {}, size?: Size) =>
-  async () => {
-    const stage = await Stage.open(picture(), how);
-    try {
-      await withPage(stage.address, (page) => work(stage, page), size);
-    } finally {
-      await stage.end();
-    }
-  };
 const title = (page: Page, what: string): Promise<unknown> => page.waitForFunction((want) => document.title === want, what);
 
 describe('the page', { concurrency: 4 }, () => {
@@ -221,21 +209,12 @@ describe('the page', { concurrency: 4 }, () => {
         () => busyPicture(),
         async (_stage, page) => {
           await page.locator('.card').first().waitFor();
-          const wide = (): Promise<string[]> =>
-            page.evaluate(() =>
-              [...document.querySelectorAll('body *')]
-                .filter(
-                  (one) =>
-                    !one.closest('svg, pre') && one.scrollWidth > one.clientWidth + 1 && one.clientWidth > 0 && getComputedStyle(one).display !== 'inline',
-                )
-                .map((one) => `${one.tagName}.${one.className} ${one.scrollWidth} > ${one.clientWidth}`),
-            );
           for (const [n, { id }] of NEEDS.entries()) {
             if (n) await page.locator('.call').nth(n).getByRole('button').first().click();
-            deepEqual(await wide(), [], id);
+            deepEqual(await cutOff(page), [], id);
           }
           await page.getByRole('button', { name: 'All cards' }).click();
-          deepEqual(await wide(), []);
+          deepEqual(await cutOff(page), []);
         },
         {},
         { width, height: 900 },

@@ -113,6 +113,7 @@ export function cutAgain(db: Db, id: string): Result {
 
 /** What a planner should do next, or null. */
 export function planWork(db: Db): About | null {
+  if (db.number('hold_plans')) return null;
   if (db.has("select 1 from plans where state = 'waiting'") || db.has("select 1 from jobs where kind = 'plan'")) return null;
   if (db.number('broken') && !db.number('note') && !db.has(`select 1 from cards where repair = 1 and own = 0 and ${UNFINISHED}`)) return 'repair';
   const tooOften = givenUp(db);

@@ -1,22 +1,9 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { createInterface } from 'node:readline/promises';
 
 interface Command {
   does: string;
   run: () => number | Promise<number>;
-}
-
-/** null: nobody sits at this window. */
-async function ask(question: string): Promise<string | null> {
-  if (!process.stdin.isTTY) return null;
-  const line = createInterface({ input: process.stdin, output: process.stdout });
-  line.on('SIGINT', () => process.emit('SIGINT'));
-  try {
-    return await line.question(question);
-  } finally {
-    line.close();
-  }
 }
 
 const packageFile = new URL('../../package.json', import.meta.url);
@@ -45,9 +32,8 @@ const commands: Record<string, Command> = {
         home: stateRoot(),
         args: process.argv.slice(3),
         say: (text) => console.log(text),
-        ask,
         open: openInBrowser,
-        started: (site) => (stop = () => site.stop()),
+        started: (running) => (stop = () => running.stop()),
       });
     },
   },

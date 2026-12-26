@@ -1,9 +1,11 @@
 // The page: it signs in, follows the crew and draws what it is told. It decides nothing itself.
 import { all, live } from './board.js';
+import { firstVersion, requests, steps } from './begin.js';
 import { h, show } from './dom.js';
+import { newChat } from './joining.js';
 import { Link } from './link.js';
 import { away, needs } from './panels.js';
-import { sheets } from './sheets.js';
+import { fetched, sheets } from './sheets.js';
 import { clock } from './words.js';
 
 /** @import { Shown, State } from './link.js' @import { Sheet } from './sheets.js' */
@@ -22,6 +24,9 @@ const at = {
   /** The point that is unfolded. null: the first one. '': none. @type {string | null} */
   open: null,
   /** @type {Sheet | null} */ sheet: null,
+  /** What was fetched for it. @type {Record<string, any> | null} */ data: null,
+  /** The first version is saved, and the crew is starting. */
+  saved: false,
 };
 
 const link = new Link(
@@ -61,7 +66,30 @@ const copy = (text) =>
 /** @param {Sheet | null} what */
 function open(what) {
   at.sheet = what;
+  at.data = null;
   draw();
+  const wanted = what && fetched(what);
+  if (wanted)
+    void press(...wanted).then((answer) => {
+      if (at.sheet !== what) return;
+      if (!answer.ok) return open(null);
+      at.data = answer;
+      draw();
+    });
+}
+/** @param {'crew' | 'planner'} role */
+const join = (role) => at.picture && open(newChat(role, at.picture));
+
+/** So long the crew has for its start before the page wonders. */
+const START = 10_000;
+async function save() {
+  if (!(await press('first-version')).ok) return;
+  at.saved = true;
+  draw();
+  setTimeout(() => {
+    at.saved = false;
+    draw();
+  }, START);
 }
 sheet.addEventListener('close', () => (at.sheet = null));
 sheet.addEventListener('click', (event) => event.target === sheet && sheet.close());
@@ -101,6 +129,9 @@ function top(picture) {
         h('i', null),
         ready ? (picture.paused ? 'Paused' : 'Live') : `Offline since ${clock(at.since)}`,
       ),
+      button('Add a chat', () => join('crew')),
+      button('Your planner', () => join('planner')),
+      button('Commands', () => open({ kind: 'commands' })),
       button('New request', () => open({ kind: 'request' })),
       button('Report a problem', () => open({ kind: 'report' })),
       button(picture.paused ? 'Go on' : 'Pause', () => void press('pause', { on: !picture.paused })),
@@ -131,7 +162,19 @@ function draw() {
     if (sheet.open) sheet.close();
     return show(page, trouble(state) || h('p', { class: 'wait' }, 'One moment.'));
   }
-  const around = { picture, press, copy },
+  if (picture.first) {
+    document.title = picture.project.name;
+    const { first, project } = picture;
+    return show(
+      page,
+      h('header', { class: 'top' }, h('div', null, h('h1', null, project.name), h('p', { class: 'soft' }, project.root))),
+      !at.saved && trouble(state),
+      at.saved
+        ? h('p', { class: 'wait', role: 'status' }, 'Your first version is saved. The crew starts now.')
+        : firstVersion(first, { save: () => void save(), look: () => void press('first-version/look') }),
+    );
+  }
+  const around = { picture, press, copy, open, join },
     ids = picture.needs.map(({ id }) => id),
     unfolded = at.open === null || (at.open && !ids.includes(at.open)) ? (ids[0] ?? '') : at.open;
   document.title = `${state === 'live' ? '' : 'Offline: '}${ids.length ? `(${ids.length}) ` : ''}${picture.project.name}`;
@@ -151,10 +194,10 @@ function draw() {
       'div',
       { class: 'sheet' },
       h('aside', { class: 'side' }, needs(around, unfolded, unfold), away(around)),
-      h('main', { class: 'main', 'data-key': at.tab }, at.tab === 'live' ? live(picture, card) : all(picture, card)),
+      h('main', { class: 'main', 'data-key': at.tab }, ...(at.tab === 'live' ? [steps(around), requests(around), live(picture, card)] : [all(picture, card)])),
     ),
   );
-  sheets(sheet, at.sheet, { picture, press, close: () => open(null) });
+  sheets(sheet, at.sheet, { picture, press, copy, open, data: at.data, close: () => open(null) });
 }
 
 draw();

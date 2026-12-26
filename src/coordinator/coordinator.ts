@@ -23,11 +23,12 @@ import { Live } from './live.ts';
 import { orders } from './orders.ts';
 import { checkPlan } from './plan-check.ts';
 import { ownerActions, type Actions } from './owner.ts';
-import { pagesIn, type Pages } from './pages.ts';
+import { ownPages, type Pages } from './pages.ts';
 import { picture } from './picture.ts';
 import { writePlanFile } from './plan-file.ts';
 import { pathsOf } from './rules/cards.ts';
 import { Runner } from './runner.ts';
+import { Setup } from './setup.ts';
 import { Server } from './server.ts';
 import { Sight } from './sight.ts';
 import { Speaker } from './speaker.ts';
@@ -53,6 +54,8 @@ export interface Settings {
   pauseMs?: number;
   /** Opens an address in the browser of the owner. */
   open?: (address: string) => Promise<void>;
+  /** The key of a page that is open already. */
+  owner?: string;
   log?: (error: unknown) => void;
 }
 
@@ -71,6 +74,7 @@ export class Coordinator {
   readonly codes: Codes;
   readonly speaker: Speaker;
   readonly side: Side;
+  readonly setup: Setup;
   /** What the buttons of the page do. */
   readonly actions: Actions;
   readonly #live: Live;
@@ -119,6 +123,8 @@ export class Coordinator {
     });
     this.desk = new Desk({ engine, orders: hands, now, waits, speak: (...what) => this.speaker.say(...what) });
     this.side = settings.side?.(vault, engine) ?? this.#place(settings);
+    const log = settings.log ?? console.error;
+    this.setup = new Setup(this.parts, () => this.#changed(), log);
     this.#live = new Live(() =>
       picture({
         engine,
@@ -126,19 +132,21 @@ export class Coordinator {
         project: { id: project, name: path.basename(root), root: root.replaceAll('\\', '/'), branch },
         stopped: this.line.stopped,
         folder: this.line.folder,
+        setup: this.setup.shown,
       }),
     );
     this.#lining = new Again(async () => {
       while (await this.line.tick());
     });
     this.#writing = new Again(() => writePlanFile(engine.db, root), 1000);
-    const log = settings.log ?? console.error,
-      watch = new Watch({ engine, vault, side: this.side, now, log });
+    const watch = new Watch({ engine, vault, side: this.side, now, log });
     this.actions = ownerActions({
       engine,
       line: this.line,
       hand: this.hand,
       codes: this.codes,
+      setup: this.setup,
+      root: path.resolve(root),
       now,
       save: async (card, round) => (this.side.saved ? watch.save(card, round) : { saved: null }),
       changed: () => this.#changed(),
@@ -166,11 +174,11 @@ export class Coordinator {
       if (known) await copyAside(engine.db, path.join(state, 'copies'));
       const vault = await Vault.open(path.join(state, 'vault.git'), root);
       if (!(await vault.main())) await vault.importProject(root, branch);
-      site = new Coordinator(settings, project, engine, vault, await Keys.open(state, engine.db));
+      site = new Coordinator(settings, project, engine, vault, await Keys.open(state, engine.db, settings.owner));
       if (engine.db.number('one_at_a_time')) site.runner.atOnce = 1;
       engine.restarted(site.#now());
       const ready = Promise.withResolvers<void>(),
-        pages = await pagesIn(fileURLToPath(new URL('../board/', import.meta.url)));
+        pages = await ownPages();
       ready.promise.catch(() => {});
       site.#server = await Server.open(site.#door(ready.promise, pages), port);
       await (site.side.open?.({ project, state, port: site.port }) ?? Promise.resolve()).then(ready.resolve, (error: unknown) => {
@@ -230,7 +238,7 @@ export class Coordinator {
     this.#live.end();
     // A command may be waiting for something that the runner does, so both end together.
     await Promise.all([this.#server?.close(), this.runner.end()]);
-    await Promise.all([this.#lining.end(), this.#writing.end(), this.#watching.end(), this.hand.idle(), this.side.idle?.()]);
+    await Promise.all([this.#lining.end(), this.#writing.end(), this.#watching.end(), this.hand.idle(), this.setup.end(), this.side.idle?.()]);
     this.engine.close();
   }
 

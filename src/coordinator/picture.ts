@@ -5,6 +5,9 @@ import type { Asks, Engine } from './engine.ts';
 import { limit, type Limit } from './limit.ts';
 import type { Stopped } from './line.ts';
 import { needs, type Need } from './needs.ts';
+import { names } from './story.ts';
+import type { SetUp } from './setup.ts';
+import { APPS } from '../shared/apps.ts';
 import type { CardRow, FeatureRow, FeatureState } from './rows.ts';
 import { UNFINISHED } from './rules/cards.ts';
 import { pcsAway } from './rules/chats.ts';
@@ -25,6 +28,26 @@ export interface PictureParts {
   project: Picture['project'];
   stopped: Stopped | null;
   folder: Folder | null;
+  setup: SetUp;
+}
+
+/** What the first version of a folder would hold. */
+export interface ShownFirst {
+  /** Not more than a page can show. */
+  files: string[];
+  count: number;
+  bytes: number;
+  left: { path: string; why: string }[];
+}
+/** Something that the owner has asked for and that no plan has answered yet. */
+export interface ShownRequest {
+  id: number;
+  kind: 'goal' | 'stage' | 'feature' | 'report';
+  text: string;
+  /** answer: its plan waits for the owner. */
+  state: 'waiting' | 'writing' | 'answer';
+  /** Which planner. */
+  by: string;
 }
 
 export interface ShownCard {
@@ -59,6 +82,12 @@ export interface ShownFeature {
 
 export interface Picture {
   project: { id: string; name: string; root: string; branch: string };
+  /** Only before there is a crew. */
+  first: ShownFirst | null;
+  setup: SetUp;
+  requests: ShownRequest[];
+  /** The names of the apps that are known. */
+  apps: string[];
   paused: boolean;
   alone: boolean;
   needs: Need[];
@@ -74,7 +103,7 @@ export interface Picture {
   feed: Happened[];
 }
 
-export function picture({ engine, now, project, stopped, folder }: PictureParts): Picture {
+export function picture({ engine, now, project, stopped, folder, setup }: PictureParts): Picture {
   const asks = engine.asks(now), // first, because something may follow from it
     { db } = engine,
     cards = shownCards(db, asks),
@@ -82,6 +111,10 @@ export function picture({ engine, now, project, stopped, folder }: PictureParts)
     away = new Set(pcsAway(db, now));
   return {
     project,
+    first: null,
+    setup,
+    requests: shownRequests(db),
+    apps: APPS,
     paused: !!db.number('paused'),
     alone: !!db.number('alone'),
     needs: needs(db, { asks, stopped, folder }),
@@ -102,6 +135,38 @@ export function picture({ engine, now, project, stopped, folder }: PictureParts)
       .map(({ card, state }) => ({ card, testing: state !== 'waiting' })),
     feed: story(db, FEED),
   };
+}
+
+/** For a folder without a crew. */
+export const emptyPicture = (project: Picture['project']): Picture => ({
+  project,
+  first: null,
+  setup: { state: 'ask', commands: { setup: '', check: '', start: '' }, protected: [], exempt: [], found: null, trouble: '' },
+  requests: [],
+  apps: APPS,
+  paused: false,
+  alone: false,
+  needs: [],
+  limit: { text: '', useful: 0, here: 0 },
+  progress: { cards: { done: 0, all: 0 }, features: { done: 0, all: 0 } },
+  features: [],
+  lastHour: 0,
+  chats: [],
+  pcs: [],
+  cards: [],
+  line: [],
+  feed: [],
+});
+
+function shownRequests(db: Db): ShownRequest[] {
+  const who = names(db),
+    writing = new Map(db.all<{ about: string; chat: string }>("select about, chat from jobs where kind = 'plan'").map(({ about, chat }) => [about, chat])),
+    answered = new Map(db.all<{ about: string; by: string }>("select about, by from plans where state = 'waiting'").map(({ about, by }) => [about, by]));
+  return db.all<Pick<ShownRequest, 'id' | 'kind' | 'text'>>("select id, kind, text from requests where state = 'open' order by id").map((request) => {
+    const about = `request:${request.id}`,
+      chat = answered.get(about) ?? writing.get(about);
+    return { ...request, state: answered.has(about) ? 'answer' : chat ? 'writing' : 'waiting', by: chat ? who(chat) : '' };
+  });
 }
 
 function shownCards(db: Db, asks: Asks): ShownCard[] {

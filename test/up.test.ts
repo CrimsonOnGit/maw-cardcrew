@@ -9,46 +9,61 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { up } from '../src/cli/up.ts';
-import type { Coordinator } from '../src/coordinator/coordinator.ts';
+import { Coordinator } from '../src/coordinator/coordinator.ts';
 import { projectId, stateRoot } from '../src/shared/state.ts';
+import { ask } from './ask.ts';
 import { CHECK, FILES } from './crew.ts';
 import { git, put, read, windows } from './repo.ts';
 
 const execute = promisify(execFile);
+
+interface Page {
+  picture: () => Promise<any>;
+  press: (name: string, body?: object) => Promise<any>;
+}
 
 class Desk {
   readonly base: string;
   readonly root: string;
   readonly home: string;
   said = '';
-  questions: string[] = [];
   /** The addresses that were opened in the browser. */
   opened: string[] = [];
   site: Coordinator | null = null;
+  running: { stop: () => Promise<void> } | null = null;
   constructor(base: string) {
     this.base = base;
     this.root = path.join(base, "Zoë's own project");
     this.home = path.join(base, 'the hôme');
   }
-  /** answers: what the owner types, one after the other. After the last one nobody is there. */
-  async up(args: string[] = [], ...answers: string[]): Promise<number> {
+  async up(args: string[] = []): Promise<number> {
     this.said = '';
-    this.questions = [];
-    const code = await up({
+    return up({
       root: this.root,
       home: this.home,
       args,
       github: async () => false,
       open: async (address) => void this.opened.push(address),
       say: (text) => void (this.said += `${text}\n`),
-      ask: async (question) => (this.questions.push(question), answers.shift() ?? null),
-      started: (site) => (this.site = site),
+      started: (running) => {
+        this.running = running;
+        if (running instanceof Coordinator) this.site = running;
+      },
     });
-    return code;
+  }
+  /** What the page does with the last address that was opened: it signs in, and has its key from then on. */
+  async signIn(): Promise<Page> {
+    const { port, hash } = new URL(this.opened.at(-1)!),
+      { body } = await ask(Number(port), '/sign-in', { body: { ticket: hash.slice(1) } });
+    const key = body.key as string;
+    return {
+      picture: async () => (await ask(Number(port), '/o/picture', { key })).body,
+      press: async (name, more = {}) => (await ask(Number(port), `/o/${name}`, { key, body: more })).body,
+    };
   }
   async stop(): Promise<void> {
-    await this.site?.stop();
-    this.site = null;
+    await this.running?.stop();
+    this.running = this.site = null;
   }
   /** A project that git knows. */
   async project(files: Record<string, string> = { ...FILES, 'package.json': JSON.stringify({ scripts: { test: CHECK } }) }): Promise<void> {
@@ -75,20 +90,25 @@ const withDesk = (work: (desk: Desk) => Promise<void>) => async (): Promise<void
 
 describe('the start command', { concurrency: 4 }, () => {
   test(
-    'a project with a check: one question, then the crew runs, and git sees nothing of it',
+    'a project with a check: the page asks for a yes to the commands, and git sees nothing of it',
     withDesk(async (desk) => {
       await desk.project();
-      equal(await desk.up([], ''), 0);
-      equal(desk.questions.length, 1);
-      match(desk.said, /Check: +npm test/);
-      match(desk.said, /check passes/i);
+      equal(await desk.up(), 0);
+      match(desk.said, /in your browser/);
       match(desk.said, /Keep this window open\. Run the same command again to come back\./);
-      equal(desk.command('check'), 'npm test');
       equal(desk.opened.length, 1);
       match(desk.opened[0]!, new RegExp(`^http://127\\.0\\.0\\.1:${desk.site!.port}/#[\\w-]+$`));
       ok(!desk.opened[0]!.includes(desk.site!.keys.owner), 'the browser writes addresses into its history');
       const page = await fetch(desk.opened[0]!);
       match(await page.text(), /<title>/);
+      const { picture, press } = await desk.signIn(),
+        { setup } = await picture();
+      deepEqual([setup.state, setup.commands], ['ask', { setup: '', check: 'npm test', start: '' }]);
+      equal(desk.command('check'), '', 'not before the yes');
+      await press('commands', setup.commands);
+      await desk.site!.setup.over();
+      equal((await picture()).setup.found.state, 'green');
+      equal(desk.command('check'), 'npm test');
       equal(await git(desk.root, 'status', '--porcelain', '--untracked-files=all'), '');
       const { stdout } = await execute('sh', ['-c', './.cardcrew/crew help'], { cwd: desk.root });
       match(stdout, /The commands of the crew/);
@@ -101,13 +121,13 @@ describe('the start command', { concurrency: 4 }, () => {
       equal(desk.site, site);
       equal(desk.opened.length, 2, 'its page comes back');
       ok(desk.opened[1] !== desk.opened[0]);
-      deepEqual(desk.questions, []);
 
       // After a stop it goes on at the same port, without a question.
       const { port } = site!;
       await desk.stop();
       equal(await desk.up(), 0);
-      deepEqual([desk.site!.port, desk.questions], [port, []]);
+      equal(desk.site!.port, port);
+      equal((await (await desk.signIn()).picture()).setup.state, 'ready');
     }),
   );
 
@@ -132,17 +152,64 @@ describe('the start command', { concurrency: 4 }, () => {
   );
 
   test(
-    'a plain folder: the first version is shown, and nothing is saved without a yes',
+    'a plain folder: the page shows the first version, and nothing is saved without a yes',
     withDesk(async (desk) => {
       await put(desk.root, { 'a.txt': 'a\n', '.env': 'x\n', 'node_modules/x/a.js': '1\n', 'my.pem': 'x\n' });
-      for (const answers of [[], ['no']]) {
-        equal(await desk.up([], ...answers), 1);
-        match(desk.said, /\.env[^]*my\.pem[^]*node_modules\//);
-        deepEqual((await readdir(desk.root)).toSorted(), ['.env', 'a.txt', 'my.pem', 'node_modules']);
-      }
-      equal(await desk.up([], 'y', ''), 0);
+      const listed = async (): Promise<string[]> => (await readdir(desk.root)).toSorted();
+      let over = desk.up();
+      while (!desk.opened.length) await new Promise((go) => setTimeout(go, 20));
+      let page = await desk.signIn(),
+        { first } = await page.picture();
+      deepEqual([first.files, first.count], [['.gitignore', 'a.txt'], 2]);
+      deepEqual(
+        first.left.map(({ path }: { path: string }) => path),
+        ['.env', 'my.pem', 'node_modules/'],
+      );
+      await desk.stop();
+      equal(await over, 0);
+      deepEqual(await listed(), ['.env', 'a.txt', 'my.pem', 'node_modules']);
+
+      over = desk.up();
+      while (desk.opened.length < 2) await new Promise((go) => setTimeout(go, 20));
+      page = await desk.signIn();
+      const said = desk.said;
+      equal(await desk.up(), 0);
+      match(desk.said, /already runs/, 'also while it waits for the first version');
+      equal(desk.opened.length, 3);
+      desk.said = said;
+      await put(desk.root, { 'b.txt': 'b\n' });
+      const answer = await page.press('first-version');
+      deepEqual([answer.ok, answer.text], [false, 'The folder has changed in the meantime. Please look again.']);
+      deepEqual((await page.picture()).first.files, ['.gitignore', 'a.txt', 'b.txt']);
+      equal((await page.press('request', { text: 'too early' })).ok, undefined);
+      await rm(path.join(desk.root, 'b.txt'));
+      equal((await page.press('first-version/look')).ok, true);
+      equal((await page.picture()).first.count, 2);
+      equal((await page.press('first-version')).ok, true);
+      equal(await over, 0);
       equal(await git(desk.root, 'ls-files'), '.gitignore\na.txt');
-      match(desk.said, /no check/i);
+      const picture = await page.picture();
+      deepEqual([picture.first, picture.setup.state], [null, 'ask'], 'the same page goes on, with the same key');
+      equal(desk.opened.length, 3, 'no second page');
+    }),
+  );
+
+  test(
+    'without the page nobody can be asked, so it says what to add',
+    withDesk(async (desk) => {
+      await put(desk.root, { 'a.txt': 'a\n' });
+      equal(await desk.up(['--no-page']), 1);
+      match(desk.said, /--yes/);
+      deepEqual(await readdir(desk.root), ['a.txt']);
+      await git(desk.root, 'init', '-q', '-b', 'main');
+      await git(desk.root, 'add', '-A');
+      await git(desk.root, 'commit', '-qm', 'start');
+      equal(await desk.up(['--no-page']), 1);
+      match(desk.said, /--yes/);
+      equal(await desk.up(['--no-page', '--yes']), 0);
+      await desk.stop();
+      equal(await desk.up(['--no-page']), 0, 'nothing is left to ask');
+      deepEqual(desk.opened, []);
     }),
   );
 
@@ -156,17 +223,20 @@ describe('the start command', { concurrency: 4 }, () => {
   );
 
   test(
-    'the owner changes the commands',
+    'the commands can be given at the start',
     withDesk(async (desk) => {
       await desk.project();
-      equal(await desk.up([], 'change', '', CHECK, '-'), 0);
-      deepEqual(
-        ['setup', 'check', 'start'].map((name) => desk.command(name)),
-        ['', CHECK, ''],
-      );
-      await desk.stop();
       equal(await desk.up(['--yes', '--check', `${CHECK} again`, '--start', 'node cli.js']), 0);
+      match(desk.said, /Check: +node check\.js again/);
+      match(desk.said, /check passes/i);
       deepEqual([desk.command('check'), desk.command('start')], [`${CHECK} again`, 'node cli.js']);
+      await desk.stop();
+      equal(await desk.up(['--check', CHECK]), 0);
+      const { setup } = await (await desk.signIn()).picture();
+      deepEqual([setup.state, setup.commands], ['ask', { setup: '', check: CHECK, start: 'node cli.js' }], 'without --yes the page asks');
+      await desk.stop();
+      equal(await desk.up(), 0);
+      equal((await (await desk.signIn()).picture()).setup.commands.check, `${CHECK} again`, 'a question that nobody has answered is over');
       await desk.stop();
       equal(await desk.up(['--yes', '--no-check']), 0);
       equal(desk.command('check'), '');
@@ -195,9 +265,7 @@ describe('the start command', { concurrency: 4 }, () => {
       match(desk.said, /private\.txt/);
       equal(desk.site!.engine.db.number('broken'), 1, 'a yes to everything is no yes to this');
       await desk.stop();
-      equal(await desk.up(['--check', check], '', 'yes'), 0);
-      match(desk.questions[1]!, /private\.txt/);
-      match(desk.said, /Every chat and its AI provider can read/);
+      equal(await desk.up(['--yes', '--copy', 'private.txt']), 0);
       equal(desk.site!.engine.db.number('broken'), 0);
     }),
   );

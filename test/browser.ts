@@ -3,11 +3,10 @@ import { deepEqual } from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { Keys } from '../src/coordinator/keys.ts';
 import { Live } from '../src/coordinator/live.ts';
-import { pagesIn } from '../src/coordinator/pages.ts';
+import { ownPages } from '../src/coordinator/pages.ts';
 import type { Picture } from '../src/coordinator/picture.ts';
 import { Server } from '../src/coordinator/server.ts';
 import { DeskWorld } from './desk.ts';
@@ -34,6 +33,13 @@ export async function withPage(address: string, work: (page: Page) => Promise<vo
   }
 }
 
+/** answer: what every button gets, or what the button of this name gets. */
+type Answer = object | ((name: string, body: object) => object);
+const BUTTONS = [
+  ...['first-version', 'first-version/look', 'commands', 'commands/copy', 'code', 'chats', 'plan', 'plan/approve', 'plan/answer', 'accept', 'refuse'],
+  ...['request', 'request/change', 'request/drop', 'report', 'take-back', 'drop', 'alone', 'pause', 'chat/gone', 'line/adopt', 'list-done'],
+];
+
 /** The page with a picture that the test makes up, and without anything behind it. */
 export class Stage {
   picture: Picture;
@@ -46,12 +52,15 @@ export class Stage {
     this.picture = picture;
     this.live = new Live(() => this.picture, { gapMs: 20, beatMs });
   }
-  static async open(picture: Picture, { beatMs = 5000, answer = { ok: true } as object } = {}): Promise<Stage> {
+  static async open(picture: Picture, { beatMs = 5000, answer = { ok: true } as Answer } = {}): Promise<Stage> {
     const stage = new Stage(picture, beatMs),
       dir = await mkdtemp(path.join(tmpdir(), 'page ')),
       d = new DeskWorld(),
       keys = await Keys.open(dir, d.w.e.db);
-    const press = (name: string) => (body: object) => (stage.pressed.push([name, body]), answer);
+    const press = (name: string) => (body: object) => (
+      stage.pressed.push([name, body]),
+      typeof answer === 'function' ? (answer as (name: string, body: object) => object)(name, body) : answer
+    );
     const server = await Server.open(
       {
         project: 'p1',
@@ -60,11 +69,9 @@ export class Stage {
         side: { before: async () => ({}), after: async () => {} },
         help: () => '',
         join: () => Promise.reject(new Error('nobody joins')),
-        owner: Object.fromEntries(
-          ['take-back', 'drop', 'request', 'report', 'alone', 'pause', 'chat/gone', 'line/adopt', 'list-done'].map((name) => [name, press(name)]),
-        ),
+        owner: Object.fromEntries(BUTTONS.map((name) => [name, press(name)])),
         live: stage.live,
-        pages: await pagesIn(fileURLToPath(new URL('../src/board/', import.meta.url))),
+        pages: await ownPages(),
         show: async () => {},
         log: console.error,
       },
@@ -86,3 +93,27 @@ export class Stage {
     for (const one of this.#end) await one();
   }
 }
+
+export const withStage =
+  (
+    picture: () => Picture,
+    work: (stage: Stage, page: Page) => Promise<void>,
+    how: Parameters<typeof Stage.open>[1] = {},
+    size?: Parameters<typeof withPage>[2],
+  ) =>
+  async (): Promise<void> => {
+    const stage = await Stage.open(picture(), how);
+    try {
+      await withPage(stage.address, (page) => work(stage, page), size);
+    } finally {
+      await stage.end();
+    }
+  };
+
+/** Everything on the page that is wider than its place. */
+export const cutOff = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('body *')]
+      .filter((one) => !one.closest('svg, pre') && one.scrollWidth > one.clientWidth + 1 && one.clientWidth > 0 && getComputedStyle(one).display !== 'inline')
+      .map((one) => `${one.tagName}.${one.className} ${one.scrollWidth} > ${one.clientWidth}`),
+  );

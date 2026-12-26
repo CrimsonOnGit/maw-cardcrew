@@ -14,7 +14,7 @@ export interface ServerParts {
   /** The id of the project. Chats of another one are sent away. */
   project: string;
   keys: Keys;
-  desk: Desk;
+  desk: Pick<Desk, 'knows' | 'carryOut'>;
   side: Side;
   /** mark: what the app of the chat says about its session, or ''. */
   join: (code: string, mark: string) => Promise<object>;
@@ -69,6 +69,10 @@ export class Server {
   }
   get port(): number {
     return (this.#http.address() as AddressInfo).port;
+  }
+  /** Every answer that is on its way is written first. Nobody may be waiting for a job. */
+  async finish(): Promise<void> {
+    await Promise.all(this.#busy);
   }
   /** Whoever is still waiting for an answer is cut off, and asks again later. Comes when nothing of it goes on any more, or after so many milliseconds. */
   async close(patience = PATIENCE): Promise<void> {

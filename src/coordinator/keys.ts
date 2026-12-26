@@ -11,21 +11,23 @@ const seconds = (): number => Math.floor(Date.now() / 1000);
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest();
 
 export class Keys {
-  readonly owner = randomBytes(32).toString('base64url');
+  readonly owner: string;
   /** For the proof that it is MAW Cardcrew that answers. */
   readonly proof: Buffer;
-  readonly #db: Db;
+  readonly #db: Pick<Db, 'all' | 'one'>;
   readonly #tickets = new Map<string, number>();
 
-  private constructor(db: Db, proof: Buffer) {
+  private constructor(db: Pick<Db, 'all' | 'one'>, proof: Buffer, owner: string) {
     this.#db = db;
+    this.owner = owner;
     this.proof = proof;
   }
-  static async open(state: string, db: Db): Promise<Keys> {
+  /** owner: the key of a page that is open already. */
+  static async open(state: string, db: Pick<Db, 'all' | 'one'>, owner = randomBytes(32).toString('base64url')): Promise<Keys> {
     await makeState(state);
     let key = await proofKey(state);
     if (!key) await saveProofKey(state, (key = randomBytes(32)));
-    return new Keys(db, key);
+    return new Keys(db, key, owner);
   }
 
   /** For the address of the page. The browser writes that into its history, so it never holds the key itself. Good once. */

@@ -204,6 +204,10 @@ export function sendPlan(db: Db, chat: string, joined: Joined, file: string, now
     guarded: joined.guarded,
     proposes: joined.proposes,
     ideas: joined.ideas,
+    wanted: joined.wanted,
+    commands: joined.commands,
+    approvals: joined.approvals,
+    changes: joined.changes,
     file,
   };
   const isNote = joined.note && job.about === 'repair';

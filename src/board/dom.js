@@ -1,7 +1,7 @@
 // Making elements, and bringing what is on the page up to date without touching what has stayed the same. All text goes in as text.
 
 const DRAWN = new Set(['svg', 'g', 'path', 'circle', 'rect', 'use']);
-const HANDLERS = /** @type {const} */ (['onclick', 'onsubmit', 'onkeydown']);
+const HANDLERS = /** @type {const} */ (['onclick', 'onsubmit', 'onkeydown', 'onchange']);
 
 /**
  * @typedef {Node | string | number | false | null | undefined} Part
@@ -71,7 +71,9 @@ function same(have, want) {
     if (have.nodeValue !== want.nodeValue) have.nodeValue = want.nodeValue;
     return;
   }
-  for (const { name } of [...have.attributes]) if (name !== 'style' && !want.hasAttribute(name)) have.removeAttribute(name);
+  // What somebody has unfolded stays so.
+  for (const { name } of [...have.attributes])
+    if (name !== 'style' && !(name === 'open' && have.nodeName === 'DETAILS') && !want.hasAttribute(name)) have.removeAttribute(name);
   for (const { name, value } of want.attributes) if (name !== 'style' && have.getAttribute(name) !== value) have.setAttribute(name, value);
   const [old, now] = /** @type {HTMLElement[]} */ ([have, want]);
   if (old.style.cssText !== now.style.cssText) old.style.cssText = now.style.cssText;

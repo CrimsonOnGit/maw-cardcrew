@@ -119,6 +119,8 @@ export interface PlanRow {
   by: string;
   about: string;
   body: string;
+  /** JSON */
+  warnings: string;
   state: string;
   breakage: number;
   commands: string;
@@ -145,7 +147,7 @@ export type PlanBody = Pick<Joined, 'news' | 'more' | 'drop' | 'later' | 'owner'
   features: Joined['whole']['features'];
   proposes: Commands;
   ideas: IdeaAnswer[];
-};
+} & Partial<Pick<Joined, 'wanted' | 'commands' | 'approvals' | 'changes'>>; // only for the page
 
 export type Code =
   | 'STALE'

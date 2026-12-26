@@ -5,6 +5,7 @@ import type { Db } from './db.ts';
 import type { Asks } from './engine.ts';
 import type { Stopped } from './line.ts';
 import type { ChatRow, FeatureRow, PlanRow } from './rows.ts';
+import { newCommands, type NewCommand } from './plan-page.ts';
 import { cardOf } from './rules/cards.ts';
 import { failsAgain, featureOf } from './rules/features.ts';
 import { laterOf } from './rules/goals.ts';
@@ -15,7 +16,7 @@ export type Who = Pick<ChatRow, 'id' | 'name' | 'app' | 'pc'>;
 type Entry =
   /** changes: titles of finished features that this plan builds anew. */
   | { kind: 'plan'; plan: number; about: string; changes: string[] }
-  | { kind: 'commands'; plan: number }
+  | { kind: 'commands'; plan: number; wants: NewCommand[] }
   /** New packages, or a protected file. */
   | { kind: 'click'; card: string }
   /** note: the plan that says what the owner has to do. */
@@ -75,7 +76,10 @@ function plans(db: Db, asks: Asks): Need[] {
   const all: Need[] = [],
     plan = waitingPlan(db);
   if (plan) all.push({ id: `plan:${plan.id}`, kind: 'plan', plan: plan.id, about: plan.about, changes: finishedOnes(db, plan) });
-  if (asks.commands) all.push({ id: `commands:${asks.commands}`, kind: 'commands', plan: asks.commands });
+  if (asks.commands) {
+    const asking = db.one<PlanRow>('select * from plans where id = ?', asks.commands)!;
+    all.push({ id: `commands:${asks.commands}`, kind: 'commands', plan: asks.commands, wants: newCommands(db, bodyOf(asking)) });
+  }
   return all;
 }
 function finishedOnes(db: Db, plan: PlanRow): string[] {

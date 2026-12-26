@@ -1,14 +1,14 @@
-// `maw-cardcrew up`: looks at the folder, asks what it has to ask, tests the project and starts the crew.
+// `maw-cardcrew up`: looks at the folder and starts the crew. Whatever has to be asked, the page asks; with --yes nobody is asked.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { GITHUB, githubLogin, gitVersion, lookAtFolder, programsMissing, warnings, type Folder } from '../coordinator/before.ts';
 import { Coordinator } from '../coordinator/coordinator.ts';
 import { firstVersion, saveFirst, type First } from '../coordinator/first-version.ts';
-import { guessCommands } from '../coordinator/guess.ts';
+import { Porch } from '../coordinator/porch.ts';
 import { choosePort, comesBack, lastStart, noteStart } from '../coordinator/port.ts';
 import { keepRuntime } from '../coordinator/runtime.ts';
-import { noteProject, tryProject, type Found } from '../coordinator/try-project.ts';
+import type { SetUp } from '../coordinator/setup.ts';
 import type { Commands } from '../shared/plan-types.ts';
 import { projectId } from '../shared/state.ts';
 
@@ -18,18 +18,17 @@ export interface Start {
   home: string;
   args: string[];
   say: (text: string) => void;
-  /** null: nobody is there to answer. */
-  ask: (question: string) => Promise<string | null>;
   /** It runs from here on, and whoever ends the program has to stop it. */
-  started: (site: Coordinator) => void;
+  started: (running: Coordinator | Porch) => void;
   /** Opens the page in the browser. */
   open: (address: string) => Promise<void>;
   github?: () => Promise<boolean>;
 }
 type Options = ReturnType<typeof read>;
 
-/** The owner has said no, or something is in the way. The text says what. */
+/** Something is in the way. The text says what. */
 class Stop extends Error {}
+const NOBODY = 'The page has something to ask, and it was left out with --no-page. To say yes to everything, add: --yes';
 
 function read(args: string[]) {
   const text = { type: 'string' } as const,
@@ -50,23 +49,29 @@ export async function up(start: Start): Promise<number> {
     } catch (error) {
       throw new Stop((error as Error).message);
     }
-    site = await begin(start, options);
-    if (site) {
-      await prepare(start, options, site);
-      await site.showPage().catch(() => start.say('The page could not be opened in your browser.'));
+    const begun = await begin(start, options);
+    if (begun) {
+      const { asked } = begun;
+      ({ site } = begun);
+      const open = await prepare(start, options, site);
+      if (!asked) await showPage(start, site);
+      if (open) start.say('\nGo on in your browser. The page asks you for the commands of this project.');
+      start.say('\nMAW Cardcrew is running. Keep this window open. Run the same command again to come back.');
     }
     return 0;
   } catch (error) {
     await site?.stop();
-    if (!(error instanceof Stop || /already running for this project|another version of MAW Cardcrew|test of the project was stopped/.test(String(error))))
-      throw error;
+    if (!(error instanceof Stop || /already running for this project|another version of MAW Cardcrew/.test(String(error)))) throw error;
     start.say((error as Error).message);
     return 1;
   }
 }
 
-/** Everything up to the running crew. null: it runs already. */
-async function begin(start: Start, options: Options): Promise<Coordinator | null> {
+const showPage = ({ say }: Start, place: Coordinator | Porch): Promise<void> =>
+  place.showPage().catch(() => say('\nThe page could not be opened in your browser. To start without it, add: --yes'));
+
+/** Everything up to the running crew. null: it runs already, or it was stopped before that. asked: the page is open, because it had something to ask. */
+async function begin(start: Start, options: Options): Promise<{ site: Coordinator; asked: boolean } | null> {
   const { root, home, say, started, open, github = githubLogin } = start,
     missing = programsMissing(process.versions.node, await gitVersion());
   if (missing.length) throw new Stop(missing.join('\n'));
@@ -82,7 +87,14 @@ async function begin(start: Start, options: Options): Promise<Coordinator | null
   say(`Project: ${root}`);
   const notes = [...(await warnings(root, folder)), ...((await github()) ? [GITHUB] : [])];
   for (const note of notes) say(`\nPlease note: ${note}`);
-  if (folder.kind === 'plain') folder = await makeFirst(start, options, state, folder);
+  const page = options['no-page'] ? {} : { open };
+  let owner: string | undefined;
+  if (folder.kind === 'plain') {
+    if (options.yes) await makeFirst(start, state, folder);
+    else if (options['no-page']) throw new Stop(NOBODY);
+    else if (!(owner = await askFirst(start, page, project, state, folder))) return null;
+    folder = await lookAtFolder(root);
+  }
 
   const crew = fileURLToPath(new URL(`./chat${path.extname(import.meta.url)}`, import.meta.url)),
     program = { node: process.execPath, tool: await keepRuntime(home, crew) },
@@ -93,22 +105,15 @@ async function begin(start: Start, options: Options): Promise<Coordinator | null
   for (let tries = 1; ; tries++) {
     const port = await choosePort(state, project);
     try {
-      const site = await Coordinator.start({ root, branch, state, port, program, ...(options['no-page'] ? {} : { open }) });
+      const site = await Coordinator.start({ root, branch, state, port, program, ...page, ...(owner ? { owner } : {}) });
       started(site);
       await noteStart(state, { port, branch });
       if (last && last.port !== port) say(`\nAnother program uses port ${last.port}, so the crew uses ${port} now. The chats find it by themselves.`);
-      return site;
+      return { site, asked: !!owner };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || tries === 3) throw error; // somebody was faster
     }
   }
-}
-
-/** Is it a yes? Without anybody there, nothing goes on. */
-async function agreed({ ask }: Start, question: string): Promise<boolean> {
-  const answer = await ask(`${question} [yes/no] `);
-  if (answer === null) throw new Stop('Nobody is here to answer, so nothing was done. To say yes to all of this, add: --yes');
-  return /^(y|yes)$/i.test(answer.trim());
 }
 
 // ---- the first version ----
@@ -126,18 +131,27 @@ function shown({ files, bytes, left }: First): string {
     ...(left.length ? [`These stay out, and stay where they are:\n${some(left.map((entry) => `${entry.path}  (${entry.why})`))}`] : []),
   ].join('\n');
 }
-async function makeFirst(start: Start, options: Options, state: string, folder: Folder): Promise<Folder> {
-  const { root, say } = start,
-    scratch = `${state}.first`;
+async function makeFirst({ root, say }: Start, state: string, folder: Folder): Promise<void> {
+  const scratch = `${state}.first`;
   for (;;) {
     const first = await firstVersion(root, scratch);
     say(shown(first));
-    if (!options.yes && !(await agreed(start, 'Save this first version?'))) throw new Stop('Nothing was saved.');
-    if ((await saveFirst(root, scratch, folder.branch, first)) === 'saved') break;
-    say('\nThe folder has changed in the meantime. Please look again.');
+    if ((await saveFirst(root, scratch, folder.branch, first)) === 'saved') return say('Saved.');
+    say('\nThe folder has changed in the meantime.');
   }
-  say('Saved.');
-  return lookAtFolder(root);
+}
+/** The page asks. Its key goes on with the crew. undefined: it was stopped before the yes. */
+async function askFirst(start: Start, page: Partial<Start>, project: string, state: string, { branch }: Folder): Promise<string | undefined> {
+  const { root, say, started } = start,
+    port = await choosePort(state, project);
+  const porch = await Porch.open({ root, state, port, project: { id: project, name: path.basename(root), root: root.replaceAll('\\', '/'), branch }, ...page });
+  started(porch);
+  await noteStart(state, { port, branch });
+  await showPage(start, porch);
+  say('\nThis folder has no saved version yet. Go on in your browser: the page shows what the first one would hold.');
+  const saved = await porch.saved;
+  await porch.stop();
+  return saved ? porch.owner : undefined;
 }
 
 // ---- the commands, and the first test ----
@@ -148,60 +162,40 @@ const table = (commands: Commands): string =>
     .map(([name, words]) => `  ${`${words}:`.padEnd(18)} ${commands[name as keyof Commands] || '(none)'}`)
     .join('\n');
 
-async function prepare(start: Start, options: Options, site: Coordinator): Promise<void> {
-  const { say } = start,
-    { db } = site.engine,
-    given = { ...(options['no-check'] ? { check: '' } : {}), ...pick(options) };
-  if (db.number('tried') && !Object.keys(given).length && !options.copy) return end(start);
-  const known = db.text('check') || db.text('setup') || db.text('start') || db.number('tried'),
-    stored: Commands = { setup: db.text('setup'), check: db.text('check'), start: db.text('start') };
-  const commands = await confirmed(start, options, { ...(known ? stored : await guessCommands(start.root)), ...given });
-  site.engine.useCommands(commands, now());
-  if (options.copy) site.engine.copyInto(options.copy, now());
-
-  if (commands.check) say(`\nTesting the project in a new folder: ${commands.check}`);
-  let found = await tryProject(site.parts);
-  if (found.missing.length && (await mayCopy(start, options, found))) {
-    site.engine.copyInto([...new Set([...db.names('copies'), ...found.missing])], now());
-    say('\nTesting once more.');
-    found = await tryProject(site.parts);
+/** true: the owner has to confirm the commands on the page. */
+async function prepare({ say }: Start, options: Options, { setup, engine }: Coordinator): Promise<boolean> {
+  const given = { ...(options['no-check'] ? { check: '' } : {}), ...pick(options) },
+    { copy, yes } = options;
+  if (setup.known && !Object.keys(given).length && !copy) return false;
+  if (!yes && options['no-page']) throw new Stop(NOBODY);
+  if (copy) engine.copyInto(copy, now());
+  if (!yes) {
+    await setup.begin(given);
+    return true;
   }
-  noteProject(site.parts, found);
-  say(result(found));
-  end(start);
+  const commands = await setup.proposal(given);
+  say(`\nThe commands of this project:\n${table(commands)}`);
+  if (commands.check) say(`\nTesting the project in a new folder: ${commands.check}`);
+  setup.use(commands);
+  await setup.over();
+  const { state, found, trouble } = setup.shown;
+  if (state === 'testing') throw new Stop('The test of the project was stopped.');
+  if (trouble) throw new Stop(trouble);
+  if (found?.missing.length) {
+    // Never by a general yes, because chats can read these files.
+    say(`\nThe check passes in your own folder, but not in a new one. Git ignores these files, so a new folder does not have them:\n${some(found.missing)}`);
+    say('Every chat and its AI provider can read what you copy. Use a test file with made-up values.');
+    say(`They were not copied. To copy one, start again with: --yes --copy "${found.missing[0]}"`);
+    setup.copy([]);
+  }
+  if (found) say(result(found));
+  return false;
 }
 const now = (): number => Math.floor(Date.now() / 1000);
 const pick = ({ setup, check, start }: Options): Partial<Commands> =>
   Object.fromEntries(Object.entries({ setup, check, start }).filter(([, command]) => command !== undefined));
 
-async function confirmed(start: Start, options: Options, commands: Commands): Promise<Commands> {
-  const { say, ask } = start;
-  say(`\nThe commands of this project:\n${table(commands)}`);
-  if (options.yes) return commands;
-  const answer = await ask('Use these? Press Enter for yes, or type "change": ');
-  if (answer === null) throw new Stop('Nobody is here to answer. To use these commands, add: --yes. To use others, add for example: --check "npm test"');
-  if (/^(|y|yes)$/i.test(answer.trim())) return commands;
-  if (!/^c(hange)?$/i.test(answer.trim())) throw new Stop('The crew was not started.');
-  say('For each one: press Enter to keep it, type another command, or type - for none.');
-  const chosen = { ...commands };
-  for (const name of Object.keys(NAMES) as (keyof Commands)[]) {
-    const typed = (await ask(`  ${NAMES[name]} (${commands[name] || 'none'}): `))?.trim();
-    if (typed) chosen[name] = typed === '-' ? '' : typed;
-  }
-  return chosen;
-}
-
-/** Never by a general yes, because chats can read these files. */
-async function mayCopy(start: Start, options: Options, { missing }: Found): Promise<boolean> {
-  const { say } = start;
-  say(`\nThe check passes in your own folder, but not in a new one. Git ignores these files, so a new folder does not have them:\n${some(missing)}`);
-  say('Every chat and its AI provider can read what you copy. Use a test file with made-up values.');
-  if (!options.yes) return agreed(start, `Copy ${missing.length === 1 ? missing[0] : `these ${missing.length}`} into every folder of the crew?`);
-  say(`They were not copied. To copy one, start again with: ${missing.map((file) => `--copy "${file}"`)[0]}`);
-  return false;
-}
-
-function result({ state, inTurn, output, unsaved }: Found): string {
+function result({ state, inTurn, output, unsaved }: NonNullable<SetUp['found']>): string {
   if (state === 'no check') return '\nThis project has no check yet, so nothing tests what the crew builds until one is there.';
   if (state === 'green') return `\nThe check passes.${inTurn ? ' Two at the same time disturb each other, so the crew runs one after the other.' : ''}`;
   return [
@@ -209,7 +203,4 @@ function result({ state, inTurn, output, unsaved }: Found): string {
     ...(unsaved.length ? [`In your own folder it passes. Maybe these files are missing, because they are not saved in git:\n${some(unsaved)}`] : []),
     'The crew starts all the same. The planner gets the job to repair this first, and nothing else is built until then.',
   ].join('\n');
-}
-function end({ say }: Start): void {
-  say('\nMAW Cardcrew is running. Keep this window open. Run the same command again to come back.');
 }

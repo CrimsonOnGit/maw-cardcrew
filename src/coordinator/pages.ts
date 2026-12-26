@@ -1,6 +1,7 @@
 // The files of the owner's page. They hold nothing private, so they come without a key.
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export interface Page {
   type: string;
@@ -23,6 +24,8 @@ export async function pagesIn(dir: string): Promise<Pages> {
     ),
   );
 }
+
+export const ownPages = (): Promise<Pages> => pagesIn(fileURLToPath(new URL('../board/', import.meta.url)));
 
 /** Nothing from anywhere else, no script inside the page, and nobody may put the page into one of their own. */
 export const SAFE = {
