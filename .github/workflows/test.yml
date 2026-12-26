@@ -1,7 +1,9 @@
 name: test
 
-# Only when somebody asks for it, because the test time of a private project is limited.
+# With every push, and when somebody asks for it.
 on:
+  push:
+  pull_request:
   workflow_dispatch:
     inputs:
       system:
