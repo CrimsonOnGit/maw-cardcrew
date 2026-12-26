@@ -48,6 +48,8 @@ export interface PlanScene {
   long: string[];
   /** Card numbers in use. */
   ids: string[];
+  /** Names of modules in use. */
+  modules: string[];
 }
 
 const NO_CHECK =
@@ -61,8 +63,9 @@ const NO_PROTOTYPE =
 const OWN_FILES = 'Give each feature its own test file. Change the guide only where it would become wrong.';
 
 /** What is there already, and what the owner's PC is like. */
-function around({ check, finished, open, long, ids, writes, away, ideas }: PlanScene, others: Others): string {
+function around({ check, finished, open, long, ids, modules, writes, away, ideas }: PlanScene, others: Others): string {
   const numbers = ids.length ? `Card numbers in use: ${ids.join(', ')}. Write only new cards, with new numbers.` : '',
+    parted = modules.length ? `Modules so far: ${modules.join(', ')}. Use these names again where they fit.` : '',
     parts = [
       check ? `The project's check is: ${check}. It runs before every card is added to the project.` : NO_CHECK,
       ...(finished.length
@@ -75,7 +78,7 @@ function around({ check, finished, open, long, ids, writes, away, ideas }: PlanS
             `Cards that are not finished:\n${list(open.map((card) => `${card.id} ${card.title}: ${card.state}, changes ${card.change.join(', ')}`))}\nA new card may take over one that is stopped or not started, with "replaces": "C04". If nobody needs such a card any more, write "drop": ["C05"]. Leave the others as they are.`,
           ]
         : []),
-      ...(long.length || numbers ? [[...(long.length ? [`Long files: ${long.join(', ')}`] : []), ...(numbers ? [numbers] : [])].join('\n')] : []),
+      ...(long.length || numbers || parted ? [[long.length ? `Long files: ${long.join(', ')}` : '', numbers, parted].filter(Boolean).join('\n')] : []),
       ...(ideas.length
         ? [
             `Your user wrote down these ideas. Answer each one under "ideas": "included" with its cards, or "later" or "no" with a reason. Take in only what fits this plan.\n${ideas.map(({ id, text }) => others(`${id}: ${text}`)).join('\n')}\nAn answer looks like this: {"id": ${ideas[0]!.id}, "answer": "included", "cards": ["C01"]} or {"id": ${ideas[0]!.id}, "answer": "later", "why": "..."}.`,

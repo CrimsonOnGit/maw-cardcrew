@@ -32,6 +32,7 @@
   --ready: #b4c0d6;
   --quiet: #96a3bb;
   --parked: #96a3bb;
+  --out: #96a3bb;
   --left: #96a3bb;
   --joining: #63e0d3;
   --done: #84e2a0;
@@ -95,6 +96,7 @@
 [data-s='ready'] { --s: var(--ready); }
 [data-s='quiet'] { --s: var(--quiet); }
 [data-s='parked'] { --s: var(--parked); }
+[data-s='out'] { --s: var(--out); }
 [data-s='left'] { --s: var(--left); }
 [data-s='joining'] { --s: var(--joining); }
 [data-s='done'] { --s: var(--done); }
@@ -243,6 +245,7 @@ body.offline .crew .face * { animation: none; }
 .who .face { width: var(--face); height: calc(var(--face) * 1.08); }
 .who strong { font: 600 var(--size-name)/1.1 var(--head); display: block; }
 .who .ago { font-size: var(--size-small); color: var(--soft); display: block; line-height: 1.3; }
+.who .ago.late { color: var(--call); }
 .cell { position: relative; padding: 9px 7px; display: grid; gap: 7px; align-content: center; min-width: 0; }
 .cell:nth-of-type(odd) { background: var(--band); }
 .cell::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; background: var(--rail); }
@@ -250,7 +253,7 @@ body.offline .crew .face * { animation: none; }
 .idle { position: absolute; left: calc(var(--who) + 20px); right: 20px; top: 50%; translate: 0 -50%; color: var(--soft); }
 .idle span { background: var(--ground); border-radius: 20px; padding: 5px 14px; display: inline-block; }
 .idle b { color: var(--ink); font-weight: 600; }
-:is([data-s='quiet'], [data-s='parked'], [data-s='left']) .who .face { opacity: 0.65; }
+:is([data-s='quiet'], [data-s='parked'], [data-s='out'], [data-s='left']) .who .face { opacity: 0.65; }
 
 /* ---- a card: its colour is its feature ---- */
 .card { position: relative; z-index: 1; display: block; width: 100%; min-width: 0; padding: 8px 11px 9px; border-radius: var(--round-card); background: color-mix(in srgb, var(--f) 44%, #18202f); transition: background-color 0.15s; }

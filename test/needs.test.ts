@@ -50,6 +50,22 @@ test('a broken project and a stopped merge line', () => {
   equal(kinds(w, 2, { stopped: { why: 'moved', main: 'x', lost: false, commits: [] } }), 'broken line');
 });
 
+test('a chat with a job that gives no sign for ten minutes: the owner looks at it, unless its PC is away', () => {
+  const w = fresh('A');
+  w.chat('X', 'crew', 0, 'pc2');
+  w.e.pcSeen('pc2', 0);
+  w.card('c1', ['a.ts']);
+  w.card('c2', ['b.ts']);
+  w.e.next('A', 0);
+  w.e.next('X', 0);
+  for (let now = 60; now <= 10 * M; now += 60) w.e.tick(now);
+  equal(kinds(w, 10 * M).includes('silent'), false);
+  const { chat, app } = need(w, 10 * M + 1, 'silent');
+  deepEqual([chat, app], ['A', 'test']);
+  w.e.sign('A', 'c1', 1, 0, 10 * M + 2);
+  equal(kinds(w, 10 * M + 3).includes('silent'), false);
+});
+
 test('a feature to try; and as the prototype it is one entry with all that has to be tried', async () => {
   equal(need(await ready(), 6, 'try').feature, 'entry');
   const w = await ready(['Weights']);

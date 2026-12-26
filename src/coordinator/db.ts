@@ -1,7 +1,8 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
+import { bringUp } from './layouts.ts';
 
-/** The version of the tables below. */
-export const LAYOUT = 1;
+/** The version of the tables below. A new one needs a step in layouts.ts. */
+export const LAYOUT = 2;
 
 const SCHEMA = `
 create table cards(
@@ -12,7 +13,8 @@ create table cards(
   check_cmd text not null default '', proof_cmd text not null default '', proof_text text not null default '',
   click integer not null default 0, guarded integer not null default 0, repair integer not null default 0, own integer not null default 0,
   resume_sha text, sha text, approver text, worker text, reviewer text, dealt_at integer,
-  replaced_by text not null default '[]', recut integer not null default 0);
+  replaced_by text not null default '[]', recut integer not null default 0,
+  module text not null default '', request integer, version integer);
 create table card_files(card text not null, kind text not null, path text not null, key text not null, extra integer not null default 0, primary key(card, key));
 create table card_after(card text not null, needs text not null, primary key(card, needs));
 create table card_lines(card text not null, n integer not null, text text not null, primary key(card, n));
@@ -83,7 +85,7 @@ export class Db {
         this.#db.exec(SCHEMA);
         this.set('layout', LAYOUT);
       });
-    } else if (this.number('layout') !== LAYOUT) {
+    } else if (!bringUp(this, file, LAYOUT)) {
       this.#db.close();
       throw new Error('This project was made with another version of MAW Cardcrew.');
     }

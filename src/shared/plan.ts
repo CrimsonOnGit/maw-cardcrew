@@ -1,4 +1,5 @@
 import { isReviewOnly, lintPlan, openProblem, pathProblem, usablePaths } from './lint.ts';
+import { checkModules, nameModules } from './modules.ts';
 import { badPath, isProtected, speller } from './paths.ts';
 import type { Card, CardState, Commands, Feature, Joined, Must, Plan, Project, Shared, Wanted } from './plan-types.ts';
 import { askAboutStages, askWhileAway, checkIdeas, warnAboutCards } from './questions.ts';
@@ -196,7 +197,7 @@ export function joinPlan(
   const spell = speller([...project.files, ...old.cards.flatMap((card) => [...card.change, ...card.rely_on])]);
   const spellOpen = (open: string): string => (!open || /^[a-z][a-z0-9+.-]*:/i.test(open) || badPath(open) ? open : spell(open));
   const sent: Plan = { ...plan, features: plan.features.map((feature) => ({ ...feature, try: { ...feature.try, open: spellOpen(feature.try.open) } })) };
-  const news = sent.cards.map((card) => {
+  const news = nameModules(old.cards, sent.cards).map((card) => {
     const usable = usablePaths(card, files, project, problems);
     const after = must.base && !must.repair && card.replaces !== must.base ? [...card.after, must.base] : card.after; // nothing can pass before the project's check exists
     return { ...usable, change: unique(usable.change.map(spell)), rely_on: unique(usable.rely_on.map(spell)), after: unique(after) };
@@ -259,6 +260,7 @@ export function joinPlan(
     warnings.push(...shape.warnings);
     askAboutStages(work);
     checkIdeas(work);
+    problems.push(...checkModules(old.cards, news, must));
   }
   checkTry(work, cards);
   warnAboutCards(work);

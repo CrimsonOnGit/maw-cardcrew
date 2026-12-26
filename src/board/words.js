@@ -16,6 +16,8 @@ export function ago(seconds) {
   if (seconds < 3600) return `${count(Math.floor(seconds / 60), 'minute')} ago`;
   return seconds < 86_400 ? `${count(Math.floor(seconds / 3600), 'hour')} ago` : `${count(Math.floor(seconds / 86_400), 'day')} ago`;
 }
+/** How long something has been going on. @param {number} seconds */
+export const long = (seconds) => ago(Math.max(5, seconds)).replace(' ago', '');
 /** The time on the clock of this PC. @param {Date} at */
 export const clock = (at) => at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 

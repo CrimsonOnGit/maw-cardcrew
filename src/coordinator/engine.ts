@@ -366,6 +366,9 @@ export class Engine {
   removeChat(chat: string, saved: string | null, now: number): Result {
     return this.#do(now, (db) => this.#then(db, now, chats.removeChat(db, chat, saved, now)));
   }
+  chatOut(chat: string, saved: string | null, now: number): Result {
+    return this.#do(now, (db) => this.#then(db, now, chats.chatOut(db, chat, saved, now)));
+  }
   removePc(pc: string, now: number): Result {
     return this.#do(now, (db) => this.#then(db, now, chats.removePc(db, pc, now)));
   }

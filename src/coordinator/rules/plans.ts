@@ -7,6 +7,7 @@ import { notLazy } from './crew.ts';
 import { stopTest } from './features.ts';
 import { breakage, laterOf, requestOf, setLater } from './goals.ts';
 import { countFirstCheck } from './needed.ts';
+import { comesFrom, placeAfter, placesFor } from './places.ts';
 
 export const waitingPlan = (db: Db): PlanRow | undefined => db.one<PlanRow>("select * from plans where state = 'waiting'");
 export const bodyOf = (plan: PlanRow): PlanBody => JSON.parse(plan.body) as PlanBody;
@@ -91,13 +92,17 @@ function goalOf(db: Db, about: string): number | null {
 function addNews(db: Db, plan: PlanBody, about: string, forBreakage: number, byItself: boolean): void {
   const waits = waitsAfter(db, plan),
     goal = goalOf(db, about),
-    last = db.count('select coalesce(max(ord), 0) from cards');
+    from = comesFrom(db, about),
+    places = placesFor(db, about, plan.news.length);
   plan.news.forEach((card, n) => {
     const old = card.replaces ? cardOf(db, card.replaces) : undefined;
     const repairs = forBreakage > 0 && forBreakage === breakage(db) && (about === 'repair' || !!old?.repair);
     addCard(db, {
       id: card.id,
-      ord: old ? old.ord + 0.01 * (n + 1) : last + 1 + n,
+      ord: old ? placeAfter(db, old.ord, n, plan.news.length) : places[n]!,
+      module: card.module ?? '', // a plan from an earlier version has none
+      request: old ? old.request : from.request,
+      version: old ? old.version : from.version,
       title: card.title,
       feature: card.feature,
       goal: card.goal,

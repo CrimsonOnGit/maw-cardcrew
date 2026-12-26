@@ -62,6 +62,7 @@
       "id": "C01",
       "title": "Length converter",
       "feature": "cli",
+      "module": "Converters",
       "goal": "Convert lengths between km, m and cm.",
       "context": "Lengths are what people convert most.",
       "change": [
@@ -81,6 +82,7 @@
       "id": "C02",
       "title": "Weight converter",
       "feature": "cli",
+      "module": "Converters",
       "goal": "Convert weights between t, kg and g.",
       "context": "Cooks and travellers need weights.",
       "change": [
@@ -100,6 +102,7 @@
       "id": "C03",
       "title": "Temperature converter",
       "feature": "cli",
+      "module": "Converters",
       "goal": "Convert temperatures between C, F and K.",
       "context": "Recipes and weather reports use different units.",
       "change": [
@@ -119,6 +122,7 @@
       "id": "C04",
       "title": "Numbers as people type them",
       "feature": "cli",
+      "module": "Converters",
       "goal": "Read numbers with a point or a comma.",
       "context": "In many countries people type 1,5 and not 1.5.",
       "change": [
@@ -137,6 +141,7 @@
       "id": "C05",
       "title": "Wire the command line",
       "feature": "cli",
+      "module": "Command line",
       "goal": "Make all converters usable from the command line.",
       "context": "Without it nobody can use the converters.",
       "change": [
@@ -169,6 +174,7 @@
       "id": "C06",
       "title": "Rows of a table",
       "feature": "table",
+      "module": "Tables",
       "goal": "Work out one row for every whole number in a range.",
       "context": "A table saves typing the same command again and again.",
       "change": [
@@ -190,6 +196,7 @@
       "id": "C07",
       "title": "Rounding",
       "feature": "table",
+      "module": "Tables",
       "goal": "Round results so that no long tail shows.",
       "context": "0.30000000000000004 looks like a mistake.",
       "change": [
@@ -208,6 +215,7 @@
       "id": "C08",
       "title": "Show the table",
       "feature": "table",
+      "module": "Tables",
       "goal": "Print a table on the command line.",
       "context": "This is what people see of the table.",
       "change": [
@@ -236,6 +244,7 @@
       "id": "C09",
       "title": "Names of currencies",
       "feature": "money",
+      "module": "Money",
       "goal": "Know the full names of EUR, USD and GBP.",
       "context": "US dollar is easier to read than USD.",
       "change": [
@@ -254,6 +263,7 @@
       "id": "C10",
       "title": "Exchange rates of today",
       "feature": "money",
+      "module": "Money",
       "goal": "Return the exchange rate of today.",
       "context": "People want to know what their money is worth now.",
       "change": [
@@ -273,6 +283,7 @@
       "id": "C11",
       "title": "Convert money",
       "feature": "money",
+      "module": "Money",
       "goal": "Convert an amount from one currency to another.",
       "context": "This is what people see of the currencies.",
       "change": [
@@ -301,6 +312,7 @@
       "id": "C12",
       "title": "Show all units",
       "feature": "units",
+      "module": "Command line",
       "goal": "List the units of length and weight.",
       "context": "Without a list people have to guess what works.",
       "change": [

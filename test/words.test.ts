@@ -2,7 +2,7 @@
 import { equal } from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { ago } = (await import(new URL('../src/board/words.js', import.meta.url).href)) as { ago: (seconds: number) => string };
+const { ago, long } = (await import(new URL('../src/board/words.js', import.meta.url).href)) as Record<'ago' | 'long', (seconds: number) => string>;
 
 test('how long ago something was, in whole numbers', () => {
   const said: [number, string][] = [
@@ -16,4 +16,13 @@ test('how long ago something was, in whole numbers', () => {
     [90_000.1, '1 day ago'],
   ];
   for (const [seconds, words] of said) equal(ago(seconds), words);
+});
+
+test('how long something has been going on', () => {
+  for (const [seconds, words] of [
+    [0, '5 seconds'],
+    [61, '1 minute'],
+    [900.4, '15 minutes'],
+  ] as const)
+    equal(long(seconds), words);
 });

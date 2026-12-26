@@ -40,6 +40,12 @@ export interface CardRow {
   dealt_at: number | null;
   replaced_by: string;
   recut: number;
+  /** The part of the project, or '' if its plan named none. */
+  module: string;
+  /** The request that brought it. null: a repair of the project itself. */
+  request: number | null;
+  /** The request with which the version began that it belongs to. */
+  version: number | null;
 }
 
 export type { JobKind } from '../shared/open.ts';
@@ -75,10 +81,13 @@ export interface ChatRow {
   lost_jobs: number;
   parked: number;
   lazy: number;
+  /** 1: the owner says that it is gone. OUT: it has no hours left. Either way it is back as soon as it asks again. */
   gone: number;
   removed: number;
   tell: string;
 }
+
+export const OUT = 2;
 
 export type FeatureState = 'building' | 'test' | 'try' | 'works' | 'broken';
 

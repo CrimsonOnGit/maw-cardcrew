@@ -3,7 +3,7 @@ import { h, sign } from './dom.js';
 import { prototype, stage } from './later.js';
 import { changed } from './plan.js';
 import { goesOn } from './trying.js';
-import { cardOf, chatOf, count, featureOf, named } from './words.js';
+import { cardOf, chatOf, count, featureOf, long, named } from './words.js';
 
 /**
  * @import { Shown } from './link.js'
@@ -142,6 +142,17 @@ const PANELS = {
     icon: 'quiet',
     title: `${name || pc} is away`,
     body: [p('It has not reported for more than five minutes. Is it off, or without a connection?')],
+  }),
+  silent: ({ chat, name, app }, { picture, press, copy }) => ({
+    icon: 'quiet',
+    title: `${name} has probably stopped`,
+    body: [
+      p(
+        `It has a job and has given no sign for ${long(chatOf(picture, chat)?.silent ?? 0)}. Look at its chat in ${app}: some apps stop a chat after a while, or when its hours are used up.`,
+      ),
+      p('If it only waits, write: ', h('b', null, 'continue')),
+    ],
+    acts: [button('Copy “continue”', () => copy('continue'), true), button('Out of hours: give its job to others', () => press('chat/out', { chat }))],
   }),
   wake: ({ chats }, { picture, press, copy }) => ({
     icon: 'quiet',

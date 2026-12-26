@@ -1,7 +1,7 @@
 // The live board: how far the project is, a row for each chat whose cards travel to the right, what comes next and what has happened.
 import { h, sign } from './dom.js';
 import { face } from './faces.js';
-import { ago, cardOf, chatOf, colour, count, featureOf, featureStands, named, stands, state } from './words.js';
+import { ago, cardOf, chatOf, colour, count, featureOf, featureStands, long, named, stands, state } from './words.js';
 
 /**
  * @import { Shown } from './link.js'
@@ -93,6 +93,7 @@ function without(picture, { word, job, role }) {
   if (word === 'trying') return ['Tries ', h('b', null, featureOf(picture, job)?.title ?? job)];
   if (word === 'planning') return ['Writes the plan.'];
   if (word === 'parked') return ['Was told to stop, because there was nothing to do.'];
+  if (word === 'out') return ['Has no hours left. It is back as soon as you write “continue” there.'];
   if (word === 'quiet') return ['No sign of it.'];
   if (word === 'left') return ['Is not here any more.'];
   return [role === 'planner' ? 'Your planner. It waits for something to plan.' : 'Waits for the next card.'];
@@ -107,7 +108,14 @@ function seat(picture, chat, mine, open) {
       'div',
       { class: 'who' },
       face(chat),
-      h('div', null, h('strong', null, chat.name), state(chat.word, chat.word), h('span', { class: 'ago', title: 'Its last sign of work' }, ago(chat.ago))),
+      h(
+        'div',
+        null,
+        h('strong', null, chat.name),
+        state(chat.word, chat.word),
+        h('span', { class: 'ago' }, `for ${long(chat.since)}`),
+        chat.silent > 0 && h('span', { class: 'ago late' }, `no sign for ${long(chat.silent)}`),
+      ),
     ),
     COLUMNS.map(([, step]) =>
       h(

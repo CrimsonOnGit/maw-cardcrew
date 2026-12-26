@@ -41,7 +41,7 @@ const BUTTONS = [
   ...['request', 'request/change', 'request/drop', 'report', 'take-back', 'drop', 'alone', 'pause', 'chat/gone', 'line/adopt', 'list-done'],
   ...['feature', 'try/open', 'try/run', 'try/stop', 'try/folder', 'folder', 'folder/setup'],
   ...['stage', 'later/drop', 'later/end', 'idea/add', 'idea/drop', 'idea/open', 'idea/plan', 'judge', 'card', 'card/again'],
-  ...['test-main', 'note-done', 'line/go', 'line/restore', 'away/seen', 'chat/remove'],
+  ...['test-main', 'note-done', 'line/go', 'line/restore', 'away/seen', 'chat/remove', 'chat/out'],
 ];
 
 /** The page with a picture that the test makes up, and without anything behind it. */

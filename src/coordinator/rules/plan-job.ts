@@ -15,6 +15,7 @@ export function planInForce(db: Db): Pick<Plan, 'features' | 'cards'> {
       id: row.id,
       title: row.title,
       feature: row.feature,
+      module: row.module,
       goal: row.goal,
       context: row.context,
       why: row.why,

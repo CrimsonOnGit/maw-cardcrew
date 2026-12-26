@@ -6,11 +6,11 @@ export const CUT = `How to cut the work
 4. Cards that can run at the same time must not change the same file. Put shared things (data format, helpers) into the first cards and let others wait for them with "after".
 5. If three or more cards change the same file: are these changes one system? Then put them on one card. If they only meet in that file, let an early card split it by topic. The others wait for it and use the new files. Add to the list "shared": {"file": "src/main.ts", "split": "C06"}. If neither makes sense: {"file": "src/main.ts", "why": "..."}.
 6. List files, not folders. Only a new folder is fine without a "why".
-7. Let many cards start early. Avoid long chains.
+7. Let many cards start early. Write "after" only where a card uses what the other one makes. Split a card only if others can start sooner.
 
 How to write a card
 8. "change" lists every file the card creates or changes, with its tests and every place that has to change along. "rely_on" lists files it uses but must not change. Keep files under about 300 lines, one topic each.
-9. "context" says in one sentence what the card is good for in the product.
+9. "context" says in one sentence what the card is good for in the product. "module" names the part of the project in one or two plain words, such as "Battle". A plan has about 3 to 6.
 10. "done_when" has 1 to 5 lines that another chat can check by running something. Write the exact expected result.
 11. If one card calls what another builds, write the exact name, inputs and result into both.
 12. "check" is a quick command that tests this card only, run in the project folder. If only reading can judge the card, write "check": "review only".
@@ -18,4 +18,4 @@ How to write a card
 14. A card that repairs a bug also has "bug": {"steps": "how to see it", "expected": "...", "actual": "...", "cause": "file, function, and why it happens", "cause_is": "confirmed"}. See the bug yourself first. If you are not sure of the cause, write "suspected".
 15. If your plan changes what a guide or README describes, plan that change too.
 16. What only your user can do, such as adding a file or an account, goes under "for_owner".
-17. New packages: look up the newest stable version. Your memory is old.`;
+17. New packages: look up the newest stable version. Your memory is old. The first card with packages also lists .gitignore and the lock file.`;

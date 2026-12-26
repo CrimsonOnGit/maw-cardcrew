@@ -39,6 +39,8 @@ export interface Asks {
   /** Cards that one chat has had for more than two hours, and chats that took jobs and did nothing. */
   slow: string[];
   lazy: string[];
+  /** Chats with a job that have given no sign of work for a while. Nobody but the owner can see what stands in them. */
+  silent: string[];
   /** PCs without a report for more than five minutes. */
   pcs: string[];
   /** Files in the owner's folder that somebody changed. */
@@ -69,11 +71,23 @@ export function asks(db: Db, now: number): Asks {
     ...(paused ? { wake: [], planner: false, chats: false, reviewer: [] } : missing(db, planJob, now)),
     slow: db.list("select card from jobs where kind = 'work' and checking = 0 and since < ?", now - TIMES.slow),
     lazy: db.list('select id from chats where lazy = 1 and parked = 1 and gone = 0'),
+    silent: silent(db, now),
     pcs: pcsAway(db, now, TIMES.pcMissed),
     edits: db.list("select path from edits where state = 'open' order by path"),
     list: db.all<{ id: number; text: string }>('select id, text from owner_list where done = 0 order by id').map((item) => ({ ...item })),
     ideas: ideasWait(db),
   };
+}
+
+function silent(db: Db, now: number): string[] {
+  const away = new Set(pcsAway(db, now));
+  return db
+    .all<{ chat: string; pc: string }>(
+      'select j.chat, c.pc from jobs j join chats c on c.id = j.chat where j.checking = 0 and j.last_sign < ?',
+      now - TIMES.look,
+    )
+    .filter(({ pc }) => !away.has(pc))
+    .map(({ chat }) => chat);
 }
 
 /** For every job that nobody has, somebody of its own is looked for, so that after a new request the whole crew comes back and not just one chat. */

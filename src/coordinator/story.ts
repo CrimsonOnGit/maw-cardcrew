@@ -22,6 +22,7 @@ const BACK: Record<string, (card: string) => string> = {
   changes: (card) => `The review sent ${card} back.`,
   'checks failed': (card) => `${card} went back because its check failed.`,
   silent: (card) => `${card} went back because its chat fell silent.`,
+  'out of hours': (card) => `${card} went back to the others, because its chat has no hours left.`,
   'given back': (card) => `${card} went back to the others.`,
   'taken back': (card) => `You took ${card} back.`,
   'gave way': (card) => `${card} gave way to a repair.`,

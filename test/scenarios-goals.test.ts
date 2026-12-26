@@ -98,8 +98,8 @@ test('other work does not hold up a prototype, and while the owner tries it nobo
   const goal = w.e.request('A tracker', true, 1),
     other = w.e.request('A game', false, 1);
   w.plan(`request:${goal}`, [planned('p1', ['p.ts'], { feature: 'entry' })], 2, { features: [feature('entry', 'p1')], later: ['Statistics', 'Sharing'] });
-  w.plan(`request:${other}`, [planned('q1', ['q1.ts']), planned('q2', ['q2.ts'], { after: ['q1'] })], 3);
-  await w.build('p1', 4);
+  await w.build('p1', 3);
+  w.plan(`request:${other}`, [planned('q1', ['q1.ts']), planned('q2', ['q2.ts'], { after: ['q1'] })], 4);
   const job = w.e.next('C', 5);
   equal(job.kind, 'test');
   w.e.tried('C', 'entry', 1, true, 'fine', 6);

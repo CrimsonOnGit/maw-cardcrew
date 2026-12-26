@@ -20,6 +20,7 @@ const bare: PlanScene = {
   open: [],
   long: [],
   ids: [],
+  modules: [],
 };
 const full: PlanScene = {
   ...bare,
@@ -85,7 +86,7 @@ test('every planning job ends with its command, names the file, and stays short'
     ok(text.includes('C:/Users/Max/My Project'), about.kind);
     ok(text.includes("Your user's PC writes 1.234,50"), about.kind);
     const said = text.split('\n').filter((line) => !/^ *\|/.test(line));
-    ok(words(said.join('\n')) < 750, `${about.kind}: ${words(said.join('\n'))} words`);
+    ok(words(said.join('\n')) < 800, `${about.kind}: ${words(said.join('\n'))} words`);
     ok(!/\n\n\n|undefined/.test(text), about.kind);
   }
 });

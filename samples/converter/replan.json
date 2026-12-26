@@ -4,6 +4,7 @@
       "id": "C13",
       "title": "Fixed exchange rates",
       "feature": "money",
+      "module": "Money",
       "goal": "Return exchange rates that are written down in the project.",
       "context": "Fixed rates work without a connection, and a date says how old they are.",
       "change": [

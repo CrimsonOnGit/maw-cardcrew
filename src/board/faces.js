@@ -50,6 +50,7 @@ const LOOKS = {
   waiting: () => [eyes(0), line('M50 90c5 6 15 6 20 0')],
   quiet: () => [asleep(), line('M55 92h10')],
   parked: () => [asleep(), line('M52 90c4 4 12 4 16 0')],
+  out: () => [asleep(), line('M52 90c4 4 12 4 16 0')],
   left: () => [asleep(), line('M55 92h10')],
 };
 

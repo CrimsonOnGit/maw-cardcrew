@@ -76,6 +76,7 @@ export const planned = (id: string, change: string[], more: Partial<Card> = {}):
   id,
   title: id,
   feature: '',
+  module: '',
   goal: '',
   context: '',
   why: '',

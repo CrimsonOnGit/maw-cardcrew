@@ -34,7 +34,7 @@ function wrongCard(card: Json): string[] {
   const problems: string[] = [];
   const name = typeof card.id === 'string' && card.id ? card.id : 'A card';
   if (card.id === undefined || card.id === '') problems.push('A card has no id.');
-  for (const key of ['id', 'title', 'goal', 'context', 'check', 'feature', 'why', 'replaces'])
+  for (const key of ['id', 'title', 'goal', 'context', 'check', 'feature', 'module', 'why', 'replaces'])
     if (!isText(card[key])) problems.push(`${name}: "${key}" must be a text.`);
   for (const key of ['change', 'rely_on', 'after', 'done_when'])
     if (card[key] !== undefined && !isTexts(card[key])) problems.push(`${name}: "${key}" must be a list of texts.`);
@@ -103,6 +103,7 @@ function toCard(card: Json): Card {
     id: text(card.id),
     title: text(card.title),
     feature: text(card.feature),
+    module: text(card.module),
     goal: text(card.goal),
     context: text(card.context),
     why: text(card.why),

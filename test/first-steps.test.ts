@@ -34,6 +34,7 @@ const PLAN: PlanPage = {
     id,
     title: `Card ${id}`,
     feature: 'Command line',
+    module: 'Converters',
     goal: 'It converts.',
     why: id === 'C1' ? 'It is one table.' : '',
     replaces: '',

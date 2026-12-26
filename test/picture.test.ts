@@ -39,19 +39,51 @@ test('a chat has the word of what it does', async () => {
   deepEqual([word(w, 'C', 13), seat(w, 'C', 13).job], ['trying', 'entry']);
 });
 
-test('a chat with a job is quiet after five minutes without a sign, but not while its check runs', () => {
+test('a chat keeps the word of its job when it gives no sign, and after five minutes the page says for how long', () => {
   const w = fresh('A');
   w.card('c1', ['a.ts']);
   w.e.next('A', 0);
   for (let now = 60; now <= 5 * M; now += 60) w.e.next('A', now); // asking again is no sign of work
-  equal(word(w, 'A', 5 * M), 'working');
-  equal(seat(w, 'A', 5 * M).ago, 5 * M);
-  equal(word(w, 'A', 5 * M + 1), 'quiet');
+  const stands = (now: number) => {
+    const { word: does, since, silent } = seat(w, 'A', now);
+    return [does, since, silent];
+  };
+  deepEqual(stands(5 * M), ['working', 5 * M, 0]);
+  deepEqual(stands(5 * M + 1), ['working', 5 * M + 1, 5 * M + 1]);
   w.e.sign('A', 'c1', 1, 0, 5 * M + 2);
-  equal(word(w, 'A', 5 * M + 3), 'working');
-  w.e.startCheck('A', 'c1', 1, 's', true, 5 * M + 4);
+  deepEqual(stands(5 * M + 3), ['working', 5 * M + 3, 0]);
+  w.e.startCheck('A', 'c1', 1, 's', true, 6 * M);
   for (let now = 6 * M; now <= 14 * M; now += 60) w.e.tick(now);
-  equal(word(w, 'A', 14 * M), 'checking');
+  deepEqual(stands(14 * M), ['checking', 8 * M, 0], 'the check has its own time');
+});
+
+test('a chat that waits says since when, and not when it has asked last', () => {
+  const w = fresh('A');
+  w.e.next('A', 60);
+  for (let now = 120; now <= 9 * M; now += 60) {
+    w.e.tick(now);
+    w.e.next('A', now);
+  }
+  deepEqual([word(w, 'A', 9 * M), seat(w, 'A', 9 * M).since], ['waiting', 8 * M]);
+});
+
+test('a chat that is out of hours gives its job back at once, stays in sight, and is back when it asks again', () => {
+  const w = fresh('A', 'B', 'C');
+  w.card('c1', ['a.ts']);
+  w.e.next('A', 1);
+  ok(w.e.chatOut('A', 's1', 2).ok);
+  deepEqual([word(w, 'A', 3), place(w, 'c1', 3)], ['out', 'deck']);
+  ok(w.isSaved('s1'));
+  ok(look(w, 3).feed.some(({ text: said }) => said === 'c1 went back to the others, because its chat has no hours left.'));
+  const job = w.e.next('B', 4);
+  ok(job.kind === 'work' && job.card === 'c1');
+  w.handIn('B', 'c1', 1 + 1, 's2', 5);
+  w.e.next('C', 6);
+  ok(w.e.chatOut('C', null, 7).ok);
+  equal(w.e.db.count("select count(*) from jobs where kind = 'review'"), 0);
+  w.e.next('A', 8);
+  equal(word(w, 'A', 9), 'waiting');
+  equal(w.e.chatOut('nobody', null, 9).ok, false);
 });
 
 test('a chat without a job is quiet when it has not asked for two minutes, and parked when it was told to stop', () => {
@@ -63,7 +95,7 @@ test('a chat without a job is quiet when it has not asked for two minutes, and p
   w.e.tick(60);
   w.e.tick(120);
   equal(word(w, 'B', 2 * M + 1), 'quiet');
-  equal(seat(w, 'B', 2 * M + 1).ago, 2 * M + 1);
+  equal(seat(w, 'B', 2 * M + 1).since, 2 * M + 1);
   w.e.db.run("update chats set parked = 1 where id = 'B'");
   equal(word(w, 'B', 2 * M + 1), 'parked');
 });

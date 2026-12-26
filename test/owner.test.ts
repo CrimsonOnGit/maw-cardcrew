@@ -261,6 +261,20 @@ describe('the buttons of the page', { concurrency: 4 }, () => {
   );
 
   test(
+    'a chat without hours gives its card back with its work, and its key stays good',
+    withSite(async (site) => {
+      site.card('C1', ['feat/a.js']);
+      const maple = await site.join();
+      await maple.say('next');
+      equal((await press(site, 'chat/out', { chat: maple.id })).ok, true);
+      equal((await picture(site)).chats[0].word, 'out');
+      equal(site.state_('C1'), 'ready');
+      ok((await maple.say('next')).job.kind !== 'removed');
+      equal((await press(site, 'chat/out', { chat: 'nobody' })).code, 'NOT_OPEN');
+    }),
+  );
+
+  test(
     'a card is dropped, or cut anew',
     withSite(async (site) => {
       site.card('C1', ['a.js']);

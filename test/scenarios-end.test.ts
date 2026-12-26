@@ -74,9 +74,9 @@ test('a prototype with two features is tried after the second "Works", also whil
     features: [feature('entry', 'a1'), feature('list', 'a2')],
     later: ['Weights'],
   });
-  w.plan(`request:${other}`, [planned('q1', ['q.ts'])], 2);
   await w.build('a1', 3);
   await w.build('a2', 4);
+  w.plan(`request:${other}`, [planned('q1', ['q.ts'])], 4);
   w.e.db.run("update features set state = 'try'");
   equal(w.e.next('A', 5).kind, 'work');
   deepEqual(need(w, 6, 'prototype').features.sort(), ['entry', 'list']);

@@ -43,6 +43,7 @@ describe('what needs the owner', { concurrency: 4 }, () => {
     ['packages', [['Install the new packages', 'folder/setup', {}]]],
     ['list', [['Done', 'list-done', { item: 1 }]]],
     ['wake', [['It’s gone', 'chat/gone', { chat: 'fern' }]]],
+    ['silent', [['Out of hours: give its job to others', 'chat/out', { chat: 'maple' }]]],
     ['ideas', [['Plan them now', 'idea/plan', { ids: [1, 2, 3] }]]],
     ['prototype', [['Go on without trying', 'stage', { goal: 1, text: '' }], ['That is enough', 'later/end', { goal: 1 }], ['Take “Weights” off the list', 'later/drop', { goal: 1, line: 0, text: 'Weights' }]]], // prettier-ignore
     ['stage', [['Take “Colours” off the list', 'later/drop', { goal: 1, line: 1, text: 'Colours' }], ['That is enough', 'later/end', { goal: 1 }]]], // prettier-ignore
@@ -58,6 +59,17 @@ describe('what needs the owner', { concurrency: 4 }, () => {
         },
       ),
     );
+
+  test(
+    'a chat without a sign: for how long, and what to write there',
+    withStage(
+      () => only('silent'),
+      async (_, page) => {
+        match(await call(page).innerText(), /maple has probably stopped[^]*no sign for 15 minutes[^]*Freebuff[^]*continue/);
+        match(await page.locator('.seat', { hasText: 'maple' }).innerText(), /working\s+for 25 minutes\s+no sign for 15 minutes/);
+      },
+    ),
+  );
 
   test(
     'git’s own words, and work that somebody has taken out of the store',

@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { TIMES } from '../times.ts';
 import type { Db } from '../db.ts';
-import { no, UNKNOWN, type ChatRow, type JobRow, type Refused, type Result } from '../rows.ts';
+import { no, OUT, UNKNOWN, type ChatRow, type JobRow, type Refused, type Result } from '../rows.ts';
 import { cardOf } from './cards.ts';
 import { takeAway } from './lost.ts';
 
@@ -70,13 +70,22 @@ export const chatGone = (db: Db, id: string): Result => (db.run('update chats se
 
 /** Its key is good for nothing any more but to hear that. Its job goes back at once. saved: its files, null if it changed nothing, UNKNOWN if nobody can look. */
 export function removeChat(db: Db, id: string, saved: string | null, now: number): Result {
-  const job = db.one<JobRow>('select * from jobs where chat = ?', id);
   if (!db.run('update chats set gone = 1, removed = 1 where id = ? and removed = 0', id)) return no('NOT_OPEN');
-  if (job?.kind === 'work') {
-    takeAway(db, cardOf(db, job.card)!, saved === UNKNOWN ? null : saved, 'chat removed', now);
-  } else if (job) db.run('delete from jobs where id = ?', job.id);
+  loseJob(db, id, saved, 'chat removed', now);
   db.event(now, 'chat.removed', '', id);
   return { ok: true };
+}
+/** Its app gives it no more hours for now. Somebody else gets its job at once, and it is back as soon as it asks again. saved: as above. */
+export function chatOut(db: Db, id: string, saved: string | null, now: number): Result {
+  if (!db.run('update chats set gone = ?, seen = ? where id = ? and removed = 0', OUT, now, id)) return no('NOT_OPEN');
+  loseJob(db, id, saved, 'out of hours', now);
+  db.event(now, 'chat.out', '', id);
+  return { ok: true };
+}
+function loseJob(db: Db, id: string, saved: string | null, why: string, now: number): void {
+  const job = db.one<JobRow>('select * from jobs where chat = ?', id);
+  if (job?.kind === 'work') takeAway(db, cardOf(db, job.card)!, saved === UNKNOWN ? null : saved, why, now);
+  else if (job) db.run('delete from jobs where id = ?', job.id);
 }
 
 // ---- the second PC ----

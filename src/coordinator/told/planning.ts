@@ -45,6 +45,7 @@ export async function planningOf(scene: Scene, held: Held, writes: string): Prom
     open: unfinished.map(({ id, title, state }) => ({ id, title, state: STATES[state] ?? 'a chat is working on it', change: changes.get(id)! })),
     long: [],
     ids: cards.map(({ id }) => id),
+    modules: [...new Set(cards.map(({ module }) => module))].filter(Boolean),
   };
   const long = [...(await sight.long(await vault.main()))].sort((a, b) => b[1] - a[1]).slice(0, LONG_FILES);
   around.long = long.map(([file, lines]) => {

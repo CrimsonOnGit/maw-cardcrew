@@ -18,6 +18,8 @@ export interface Card {
   title: string;
   /** Empty only for a repair of the project itself. */
   feature: string;
+  /** The part of the project it belongs to. */
+  module: string;
   goal: string;
   context: string;
   /** Why the card is so big, or needs a whole folder. */

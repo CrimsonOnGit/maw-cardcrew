@@ -2,7 +2,7 @@
 import { emptyPicture, type Need, type Picture, type Seat, type ShownCard, type ShownFeature } from '../src/coordinator/picture.ts';
 
 export const chat = (name: string, word: Seat['word'], more: Partial<Seat> = {}): Seat =>
-  ({ id: name, name, app: 'Claude Code', role: 'crew', pc: '', word, job: '', ago: 12, ...more }) as Seat;
+  ({ id: name, name, app: 'Claude Code', role: 'crew', pc: '', word, job: '', since: 12, silent: 0, ...more }) as Seat;
 export const card = (id: string, title: string, feature: string, more: Partial<ShownCard> = {}): ShownCard => ({
   id,
   title,
@@ -16,6 +16,11 @@ export const card = (id: string, title: string, feature: string, more: Partial<S
   try: 1,
   repair: false,
   own: false,
+  says: '',
+  module: '',
+  after: more.waits ?? [],
+  since: 0,
+  now: true,
   ...more,
 });
 export const feature = (id: string, title: string, more: Partial<ShownFeature> = {}): ShownFeature => ({
@@ -51,6 +56,7 @@ export const NEEDS: Need[] = [
   { id: 'back:1', kind: 'given back', about: '', reasons: ['Too vague.'] },
   { id: 'pc:b', kind: 'pc', pc: 'b', name: 'Laptop' },
   { id: 'wake', kind: 'wake', chats: [{ id: 'fern', name: 'fern', app: 'Claude Code', pc: '' }] },
+  { id: 'silent:maple', kind: 'silent', chat: 'maple', name: 'maple', app: 'Freebuff' },
   { id: 'lazy', kind: 'lazy', chats: [{ id: 'hazel', name: 'hazel', app: 'Freebuff', pc: 'b' }] },
   { id: 'planner', kind: 'planner' },
   { id: 'chat', kind: 'chat' },
@@ -109,11 +115,12 @@ export const busyPicture = (more: Partial<Picture> = {}): Picture =>
       feature('look', 'Colours and a dark look', { state: 'building', round: 0, done: 0, all: 4 }),
     ],
     chats: [
-      chat('maple', 'working', { job: 'C1' }),
+      chat('maple', 'working', { job: 'C1', since: 1500, silent: 900 }),
       chat('birch', 'checking', { job: 'C2' }),
       chat('cedar', 'reviewing', { job: 'C3' }),
       chat('aspen', 'planning', { role: 'planner' }),
-      chat('fern', 'quiet', { ago: 700 }),
+      chat('fern', 'quiet', { since: 700 }),
+      chat('jasmine', 'out'),
       chat('poppy', 'waiting', { pc: 'b' }),
       chat('hazel', 'parked', { pc: 'b' }),
       chat('garnet', 'trying', { pc: 'b', job: 'units' }),

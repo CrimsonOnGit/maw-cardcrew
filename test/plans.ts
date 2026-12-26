@@ -13,6 +13,7 @@ export const card = (id: string, change: string[], more: Loose = {}): Loose => (
   id,
   title: id,
   feature: 'f',
+  module: 'Part',
   goal: 'g',
   context: 'why',
   change,

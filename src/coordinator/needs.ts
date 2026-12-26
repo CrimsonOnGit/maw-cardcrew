@@ -34,6 +34,8 @@ type Entry =
   | { kind: 'given back'; about: string; reasons: string[] }
   | { kind: 'pc'; pc: string; name: string }
   | { kind: 'wake'; chats: Who[] }
+  /** It has a job and gives no sign of work. */
+  | { kind: 'silent'; chat: string; name: string; app: string }
   /** They took jobs and did nothing. */
   | { kind: 'lazy'; chats: Who[] }
   | { kind: 'planner' }
@@ -149,6 +151,7 @@ function crew(db: Db, asks: Asks): Need[] {
   if (asks.planner && asks.reasons.length) all.push({ id: `given back:${about}`, kind: 'given back', about, reasons: asks.reasons });
   else if (asks.planner && about.startsWith('card:')) all.push({ id: `stopped:${about.slice(5)}`, kind: 'stopped', card: about.slice(5) });
   for (const pc of asks.pcs) all.push({ id: `pc:${pc}`, kind: 'pc', pc, name: db.one<{ name: string }>('select name from pcs where id = ?', pc)!.name });
+  for (const { id: chat, name, app } of asks.silent.map(who)) all.push({ id: `silent:${chat}`, kind: 'silent', chat, name, app });
   if (asks.wake.length) all.push({ id: 'wake', kind: 'wake', chats: asks.wake.map(who) });
   if (asks.lazy.length) all.push({ id: 'lazy', kind: 'lazy', chats: asks.lazy.map(who) });
   if (asks.planner && !asks.reasons.length && !about.startsWith('card:')) all.push({ id: 'planner', kind: 'planner' });

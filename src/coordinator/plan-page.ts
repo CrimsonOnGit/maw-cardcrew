@@ -43,6 +43,7 @@ interface PageCard {
   id: string;
   title: string;
   feature: string;
+  module: string;
   goal: string;
   /** Why it is so big, or needs a whole folder. */
   why: string;
@@ -87,6 +88,7 @@ export function planPage(db: Db, id: number): PlanPage | null {
       id: card.id,
       title: card.title,
       feature: titles.get(card.feature) ?? card.feature,
+      module: card.module ?? '',
       goal: card.goal,
       why: card.why,
       replaces: card.replaces,

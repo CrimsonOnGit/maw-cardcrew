@@ -177,6 +177,11 @@ async function workOn({ db }: Engine, save: OwnerParts['save'], id: string): Pro
 }
 
 function crew({ engine, codes, save, now, root }: OwnerParts): Actions {
+  /** What the chat has made so far. */
+  const held = async (chat: string): Promise<Work | null> => {
+    const card = engine.db.one<{ card: string }>("select card from jobs where chat = ? and kind = 'work'", chat)?.card;
+    return card ? workOn(engine, save, card) : { saved: null };
+  };
   return {
     /** Everything that "Add a chat" shows for this app. plan: free or paid. */
     code: ({ role: given, app: name, plan, fresh }) => {
@@ -191,10 +196,12 @@ function crew({ engine, codes, save, now, root }: OwnerParts): Actions {
     },
     'chat/gone': ({ chat }) => said(engine.chatGone(text(chat), now())),
     'chat/remove': async ({ chat }) => {
-      const id = text(chat),
-        card = engine.db.one<{ card: string }>("select card from jobs where chat = ? and kind = 'work'", id)?.card;
-      const work = card ? await workOn(engine, save, card) : { saved: null };
-      return work ? said(engine.removeChat(id, work.saved, now())) : no('UNREAD');
+      const work = await held(text(chat));
+      return work ? said(engine.removeChat(text(chat), work.saved, now())) : no('UNREAD');
+    },
+    'chat/out': async ({ chat }) => {
+      const work = await held(text(chat));
+      return work ? said(engine.chatOut(text(chat), work.saved, now())) : no('UNREAD');
     },
     pause: ({ on }) => {
       engine.pause(on === true, now());

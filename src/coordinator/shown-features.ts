@@ -1,7 +1,7 @@
 // What the owner's page shows of the features: how far they are, how to try them, and what others have said about them.
 import type { Db } from './db.ts';
 import type { FeatureRow, FeatureState } from './rows.ts';
-import type { ShownCard } from './picture.ts';
+import type { ShownCard } from './shown-cards.ts';
 import type { Attempt } from './tryout.ts';
 
 /** The part of the tryout that the page sees. */

@@ -1,7 +1,7 @@
 // The picture: all that the owner's page shows, drawn anew after every change.
 import type { Folder } from '../shared/folder.ts';
 import type { Db } from './db.ts';
-import type { Asks, Engine } from './engine.ts';
+import type { Engine } from './engine.ts';
 import { limit, type Limit } from './limit.ts';
 import type { Stopped } from './line.ts';
 import { shownIdeas, whileAway, type ShownAway, type ShownIdea } from './meanwhile.ts';
@@ -10,18 +10,23 @@ import { names } from './story.ts';
 import type { SetUp } from './setup.ts';
 import { APPS } from '../shared/apps.ts';
 import type { ShownPackages } from './packages-here.ts';
-import type { CardRow } from './rows.ts';
-import { UNFINISHED } from './rules/cards.ts';
 import { pcsAway } from './rules/chats.ts';
+import { nextStageOf, versionName } from './rules/places.ts';
 import { seats, type Seat } from './seats.ts';
+import { shownBroken, type ShownBroken } from './shown-broken.ts';
+import { shownCards, shownModules, type ShownCard } from './shown-cards.ts';
 import { shownFeatures, type ShownFeature, type Trying } from './shown-features.ts';
 import { story, type Happened } from './story.ts';
 import { HOUR } from './times.ts';
+import { shownWishes, type ShownWish } from './wishes.ts';
 
 export type { Need } from './needs.ts';
 export type { Seat, Word } from './seats.ts';
 export type { ShownAway, ShownIdea } from './meanwhile.ts';
+export type { ShownBroken } from './shown-broken.ts';
+export type { ShownCard } from './shown-cards.ts';
 export type { ShownFeature } from './shown-features.ts';
+export type { ShownWish } from './wishes.ts';
 
 /** So many things that have happened are shown. */
 const FEED = 50;
@@ -57,22 +62,6 @@ export interface ShownRequest {
   by: string;
 }
 
-export interface ShownCard {
-  id: string;
-  title: string;
-  feature: string;
-  state: CardRow['state'];
-  place: 'deck' | `seat:${string}` | 'review' | 'line' | `pile:${string}` | 'needs';
-  /** The cards that have to be finished before it. */
-  waits: string[];
-  worker: string;
-  /** Who reviews it now, or ''. */
-  reviewer: string;
-  checking: boolean;
-  try: number;
-  repair: boolean;
-  own: boolean;
-}
 export interface Picture {
   project: { id: string; name: string; root: string; branch: string };
   /** Only before there is a crew. */
@@ -81,6 +70,8 @@ export interface Picture {
   /** Those in the folder of the owner. */
   packages: ShownPackages;
   requests: ShownRequest[];
+  /** What the owner has told the crew, the newest first. */
+  wishes: ShownWish[];
   /** The names of the apps that are known. */
   apps: string[];
   paused: boolean;
@@ -97,6 +88,14 @@ export interface Picture {
   chats: Seat[];
   pcs: { id: string; name: string; away: boolean; ago: number }[];
   cards: ShownCard[];
+  /** The parts of the project. The place of a name in this list never changes. */
+  modules: string[];
+  /** What is being built, such as "First version" or "Stage 2", or ''. */
+  version: string;
+  /** The next stage that can still take something in, or null. */
+  nextStage: number | null;
+  /** The project's own check fails. */
+  broken: ShownBroken | null;
   line: { card: string; testing: boolean }[];
   feed: Happened[];
 }
@@ -104,7 +103,8 @@ export interface Picture {
 export function picture({ engine, now, project, stopped, folder, setup, tryout, packages }: PictureParts): Picture {
   const asks = engine.asks(now), // first, because something may follow from it
     { db } = engine,
-    cards = shownCards(db, asks),
+    cards = shownCards(db, asks, now),
+    requests = shownRequests(db),
     features = shownFeatures(db, cards, tryout),
     gone = new Set(pcsAway(db, now));
   return {
@@ -112,7 +112,8 @@ export function picture({ engine, now, project, stopped, folder, setup, tryout, 
     first: null,
     setup,
     packages,
-    requests: shownRequests(db),
+    requests,
+    wishes: shownWishes(db, requests),
     apps: APPS,
     paused: !!db.number('paused'),
     alone: !!db.number('alone'),
@@ -131,6 +132,10 @@ export function picture({ engine, now, project, stopped, folder, setup, tryout, 
       .all<{ id: string; name: string; seen: number }>('select id, name, seen from pcs where removed = 0 order by rowid')
       .map(({ id, name, seen }) => ({ id, name, away: gone.has(id), ago: Math.max(0, now - seen) })),
     cards,
+    modules: shownModules(db),
+    version: versionName(db),
+    nextStage: nextStageOf(db),
+    broken: shownBroken(db),
     line: db
       .all<{ card: string; state: string }>("select card, state from line where state in ('waiting', 'built', 'green') order by id")
       .map(({ card, state }) => ({ card, testing: state !== 'waiting' })),
@@ -145,6 +150,7 @@ export const emptyPicture = (project: Picture['project']): Picture => ({
   setup: { state: 'ask', commands: { setup: '', check: '', start: '' }, protected: [], exempt: [], found: null, trouble: '' },
   packages: { state: 'fine', output: '' },
   requests: [],
+  wishes: [],
   apps: APPS,
   paused: false,
   alone: false,
@@ -158,6 +164,10 @@ export const emptyPicture = (project: Picture['project']): Picture => ({
   chats: [],
   pcs: [],
   cards: [],
+  modules: [],
+  version: '',
+  nextStage: null,
+  broken: null,
   line: [],
   feed: [],
 });
@@ -171,37 +181,4 @@ function shownRequests(db: Db): ShownRequest[] {
       chat = answered.get(about) ?? writing.get(about);
     return { ...request, state: answered.has(about) ? 'answer' : chat ? 'writing' : 'waiting', by: chat ? who(chat) : '' };
   });
-}
-
-function shownCards(db: Db, asks: Asks): ShownCard[] {
-  const jobs = new Map(
-      db.all<{ card: string; chat: string; kind: string; checking: number }>("select * from jobs where card <> ''").map((job) => [job.card, job]),
-    ),
-    open = new Set(db.list(`select id from cards where ${UNFINISHED}`)),
-    after = Map.groupBy(db.all<{ card: string; needs: string }>('select card, needs from card_after order by rowid'), ({ card }) => card),
-    planner = asks.planner && asks.planJob?.startsWith('card:') ? asks.planJob.slice(5) : '',
-    owner = new Set([...asks.clicks, ...asks.stuck, ...asks.reviewer, planner]);
-  return db.all<CardRow>("select * from cards where state <> 'replaced' order by ord, rowid").map((card) => {
-    const job = jobs.get(card.id);
-    return {
-      id: card.id,
-      title: card.title,
-      feature: card.feature,
-      state: card.state,
-      place: owner.has(card.id) ? 'needs' : placeOf(card),
-      waits: card.state === 'ready' ? (after.get(card.id) ?? []).map(({ needs }) => needs).filter((id) => open.has(id)) : [],
-      worker: card.worker ?? '',
-      reviewer: job?.kind === 'review' ? job.chat : '',
-      checking: !!job?.checking || card.click === 2,
-      try: card.try,
-      repair: !!card.repair,
-      own: !!card.own,
-    };
-  });
-}
-function placeOf({ state, worker, feature }: CardRow): ShownCard['place'] {
-  if (state === 'working') return `seat:${worker}`;
-  if (state === 'review') return 'review';
-  if (state === 'merging') return 'line';
-  return state === 'done' ? `pile:${feature}` : 'deck';
 }
