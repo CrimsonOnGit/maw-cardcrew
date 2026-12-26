@@ -156,7 +156,7 @@ export async function look(chrome: Chrome, { address, steps, folder, shown, prin
 
   const { title, text, faults } = await inPage<Report>(report),
     drawn = await inPage<number | null>(speed);
-  print(`\nPicture at the end: ${await picture('end')}   Open it and look at it.`);
+  print(`\nPicture at the end: ${await picture('end')}.`);
   print(`Title: ${title || '(none)'}`);
   if (drawn !== null) print(`It draws ${drawn} pictures a second.`);
   print(text ? `Text on the page:\n${text.length > TEXT ? `${text.slice(0, TEXT).toWellFormed()} ...` : text}` : 'There is no text on the page.');

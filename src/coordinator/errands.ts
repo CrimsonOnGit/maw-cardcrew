@@ -56,7 +56,7 @@ export class Errands {
       const words = others(db.list('select id from chats'), root);
       return ran(
         {
-          folder: held.kind === 'plan' ? 'the project' : folderIn(root, dir),
+          folder: held.kind === 'plan' ? '' : folderIn(root, dir),
           code: state.code ?? null,
           output: state.output,
           ...(stopped ? { stopped: seconds } : {}),

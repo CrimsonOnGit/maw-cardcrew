@@ -7,6 +7,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import type { Settings } from '../src/coordinator/coordinator.ts';
+import { ran } from '../src/coordinator/texts/errands.ts';
 import { CHECK, fine } from './crew.ts';
 import { soon } from './desk.ts';
 import { FakeChat, runCrew } from './fake-chat.ts';
@@ -27,6 +28,20 @@ const whole =
   };
 const execute = promisify(execFile);
 const SAY = 'console.log(process.version, process.env.CI, process.argv.slice(2).join("|"));\n';
+
+test('where the pictures of the browser lie is said from the project, because the chat looks for them from there', () => {
+  const output = '1. picture shop: .cardcrew/pictures/shop.png\nPicture at the end: .cardcrew/pictures/end.png   Open it.\nAgain: .cardcrew/pictures/end.png\n',
+    text = ran({ folder: '.cardcrew/work/C1-1', code: 0, output }, (said) => said);
+  match(
+    text,
+    /\n\nTo see the pictures, open: \.cardcrew\/work\/C1-1\/\.cardcrew\/pictures\/shop\.png, \.cardcrew\/work\/C1-1\/\.cardcrew\/pictures\/end\.png\n\nGo on/,
+  );
+  match(
+    ran({ folder: '', code: 0, output }, (said) => said),
+    /^In the project it ended[^]*open: \.cardcrew\/pictures\/shop\.png, /,
+  );
+  ok(!/pictures/.test(ran({ folder: '.cardcrew/work/C1-1', code: 0, output: 'fine' }, (said) => said)));
+});
 
 describe('crew run', { concurrency: 4, timeout: 180_000 }, () => {
   test(

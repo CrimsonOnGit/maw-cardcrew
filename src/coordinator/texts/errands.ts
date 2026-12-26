@@ -5,6 +5,7 @@ import { nowRun, type Others } from './common.ts';
 const SHOWN = 12_000;
 
 export interface Ran {
+  /** '' is the project itself. */
   folder: string;
   /** null: it did not end by itself. */
   code: number | null;
@@ -25,7 +26,9 @@ export function ran({ folder, code, output, stopped }: Ran, others: Others): str
   const hint = stopped
     ? "\n\nA program that does not end by itself, such as a server, must be started and used in one command: 'npm start & sleep 5; curl http://localhost:3000'"
     : '';
-  return `In ${folder} ${how}.${what}${hint}\n\nGo on with your job.`;
+  const made = [...new Set(text.match(/\.cardcrew\/pictures\/[\p{L}\p{N}_-]+\.png/gu))].map((file) => (folder ? `${folder}/${file}` : file)),
+    pictures = made.length ? `\n\nTo see the pictures, open: ${made.join(', ')}` : '';
+  return `In ${folder || 'the project'} ${how}.${what}${hint}${pictures}\n\nGo on with your job.`;
 }
 
 export const withoutJob = (me: string): string => `You have no job right now, so there is no folder to run it in.\n${nowRun(me)}`;
