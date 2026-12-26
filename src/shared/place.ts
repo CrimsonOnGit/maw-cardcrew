@@ -216,7 +216,7 @@ export class Place {
       const job = this.#store.all[key]!,
         files =
           job.kind === 'work' ? job.files.map((file) => path.join(this.#dir(job), file)) : job.kind === 'plan' ? [this.#planFile(chat)] : this.#notes(job),
-        last = Math.max(0, ...files.map(newest));
+        last = Math.floor(Math.max(0, ...files.map(newest))); // `at` has no fractions either
       return last > job.at ? [{ chat, kind: job.kind, what: whatOf(job), try: roundOf(job), age: Math.max(0, Math.round((now - last) / 1000)) }] : [];
     });
   }

@@ -57,6 +57,20 @@ test(
 );
 
 test(
+  'an account whose own folder is not there can use the crew all the same',
+  withProject(async (p) => {
+    const name = process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
+      home = process.env[name];
+    process.env[name] = path.join(p.base, 'gone');
+    try {
+      equal((await lookAtFolder(p.root)).kind, 'project');
+    } finally {
+      process.env[name] = home;
+    }
+  }),
+);
+
+test(
   'a folder without git, or whose git holds nothing yet, is a plain one',
   withFolder(async (dir) => {
     deepEqual([(await lookAtFolder(dir)).kind, (await lookAtFolder(dir)).branch], ['plain', 'main']);

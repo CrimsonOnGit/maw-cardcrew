@@ -47,7 +47,7 @@ const same = (a: string, b: string): boolean => path.relative(a, b) === '';
 export async function lookAtFolder(root: string): Promise<Folder> {
   if (!(await stat(root).catch(() => null))?.isDirectory()) return no(`There is no such folder: ${root}`);
   const real = await realpath(root);
-  if (same(real, path.parse(real).root) || same(real, await realpath(homedir())))
+  if (same(real, path.parse(real).root) || same(real, await realpath(homedir()).catch(() => '')))
     return no(`${root} holds much more than one project. Make a folder of its own for the project, and start there.`);
   const ask = (...args: string[]) => git(args, { cwd: root, owner: true, fine: [1, 128] });
 

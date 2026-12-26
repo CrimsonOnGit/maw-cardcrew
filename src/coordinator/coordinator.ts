@@ -199,8 +199,8 @@ export class Coordinator {
     clearInterval(this.#clock);
     this.desk.end();
     this.#live.end();
-    await this.#server?.close();
-    await this.runner.end();
+    // A command may be waiting for something that the runner does, so both end together.
+    await Promise.all([this.#server?.close(), this.runner.end()]);
     await Promise.all([this.#lining.end(), this.#writing.end(), this.#watching.end(), this.hand.idle(), this.side.idle?.()]);
     this.engine.close();
   }

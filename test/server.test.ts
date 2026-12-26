@@ -474,3 +474,46 @@ test(
     await rejects(new House(house.dir).open({}, house.server.port), /EADDRINUSE/);
   }),
 );
+
+test('the end waits for a command that is still being carried out, also if nobody waits for its answer any more', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'crew-')),
+    begun = Promise.withResolvers<void>(),
+    go = Promise.withResolvers<void>();
+  const house = await new House(dir).open({
+    side: { before: () => (begun.resolve(), go.promise.then(() => ({}))), after: async () => {} },
+  });
+  try {
+    const { key } = await house.join(),
+      asked = house.say('submit', key).catch(() => 'cut off');
+    await begun.promise;
+    let ended = false;
+    const end = house.server.close().then(() => (ended = true));
+    equal(await asked, 'cut off');
+    await soon(50);
+    equal(ended, false);
+    house.d.desk.end();
+    go.resolve();
+    await end;
+    deepEqual(house.errors, []);
+  } finally {
+    go.resolve();
+    house.d.desk.end();
+    await house.server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a command that never ends does not hold up the end for ever', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'crew-')),
+    begun = Promise.withResolvers<void>();
+  const house = await new House(dir).open({ side: { before: () => (begun.resolve(), new Promise(() => {})), after: async () => {} } });
+  try {
+    const { key } = await house.join();
+    house.say('submit', key).catch(() => {});
+    await begun.promise;
+    equal(await Promise.race([house.server.close(100).then(() => 'ended'), soon(5000).then(() => 'still not')]), 'ended');
+  } finally {
+    house.d.desk.end();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

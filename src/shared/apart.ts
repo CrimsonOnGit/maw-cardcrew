@@ -1,6 +1,6 @@
 // Folders for tests lie inside the owner's project, so that the packages that are installed there are found. This keeps the rest of that project out.
 import { existsSync } from 'node:fs';
-import { cp, mkdir, readdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const CLOSED = JSON.stringify({ private: true, description: 'Not part of the project. It keeps npm from using the package.json further up.' }) + '\n';
@@ -98,11 +98,31 @@ async function commandsOf(name: string, dir: string): Promise<string[]> {
 }
 /** npm finds commands in node_modules/.bin. These files name their package from where they lie, so a copy leads to the package beside it. */
 async function copyCommands(root: string, dir: string, names: string[]): Promise<void> {
+  const bin = path.join(dir, 'node_modules', '.bin');
   for (const file of names.flatMap((name) => [name, `${name}.cmd`, `${name}.ps1`])) {
-    const from = path.join(root, 'node_modules', '.bin', file);
-    if (existsSync(from)) await cp(from, path.join(dir, 'node_modules', '.bin', file), { verbatimSymlinks: true });
+    const from = path.join(root, 'node_modules', '.bin', file),
+      to = path.join(bin, file);
+    if (!existsSync(from)) continue;
+    await mkdir(bin, { recursive: true });
+    if ((await lstat(from)).isSymbolicLink()) {
+      await rm(to, { force: true });
+      await writeFile(to, starter(await readlink(from)), { mode: 0o755 });
+    } else await cp(from, to);
   }
 }
+/**
+ * Linux has links there. One to a file that may not be run is passed over, and the command further up is run instead, which is the owner's.
+ * npm allows the file to be run, but git would take that for a change. So this starts it the way its first line asks for.
+ */
+const starter = (target: string): string => `#!/bin/sh
+file=$(dirname "$0")/'${target.replaceAll("'", `'\\''`)}'
+read -r first < "$file"
+set -f
+case $first in
+  '#!'*) exec \${first#??} "$file" "$@" ;;
+  *) exec sh "$file" "$@" ;;
+esac
+`;
 
 /** A Python package that is installed with "pip install -e" leads to the owner's files too. What this variable names comes first. */
 export function pythonPath(dir: string): Record<string, string> {

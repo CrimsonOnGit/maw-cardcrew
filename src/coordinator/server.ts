@@ -1,6 +1,7 @@
 // The door. Chats come with their key to /v1/, the owner's page with its own to /o/. It listens on this PC only.
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { proofFrom } from '../shared/who.ts';
 import type { Desk, Side } from './desk.ts';
 import type { Keys } from './keys.ts';
@@ -37,13 +38,21 @@ class No extends Error {
   }
 }
 
+/** For so long the end waits for commands that are being carried out. */
+const PATIENCE = 10_000;
+
 export class Server {
   readonly #parts: ServerParts;
   readonly #http: http.Server;
+  /** Requests that are still being carried out, also those that nobody waits for any more. */
+  readonly #busy = new Set<Promise<void>>();
 
   private constructor(parts: ServerParts) {
     this.#parts = parts;
-    this.#http = http.createServer((request, response) => void this.#answer(request, response));
+    this.#http = http.createServer((request, response) => {
+      const answer = this.#answer(request, response).finally(() => this.#busy.delete(answer));
+      this.#busy.add(answer);
+    });
   }
   /** port: 0 for any free one. */
   static async open(parts: ServerParts, port: number): Promise<Server> {
@@ -57,12 +66,15 @@ export class Server {
   get port(): number {
     return (this.#http.address() as AddressInfo).port;
   }
-  /** Whoever is still waiting for an answer is cut off, and asks again later. */
-  async close(): Promise<void> {
+  /** Whoever is still waiting for an answer is cut off, and asks again later. Comes when nothing of it goes on any more, or after so many milliseconds. */
+  async close(patience = PATIENCE): Promise<void> {
     await new Promise((done) => {
       this.#http.close(done);
       this.#http.closeAllConnections();
     });
+    const over = new AbortController();
+    await Promise.race([Promise.all(this.#busy), sleep(patience, undefined, { signal: over.signal }).catch(() => {})]);
+    over.abort();
   }
 
   async #answer(request: IncomingMessage, response: ServerResponse): Promise<void> {

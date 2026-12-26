@@ -2,7 +2,7 @@
 import { deepEqual, equal, match } from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -164,6 +164,26 @@ describe('what is linked and what is left alone', { concurrency: 4 }, () => {
       await linkOwn(root, dir);
       deepEqual(await readdir(path.join(dir, 'node_modules', '.bin')), ['a']);
       equal(existsSync(path.join(dir, 'secret.txt')), false);
+    }),
+  );
+  test(
+    'a command of the project is found in this folder, also if git stores its file as one that cannot be run',
+    { skip: process.platform === 'win32' && 'Windows does not ask whether a file may be run' },
+    withFolders(async (root, dir) => {
+      const tool = (words: string): string => `#!/usr/bin/env node\nconsole.log('${words}', ...process.argv.slice(2));\n`,
+        own = path.join(dir, 'packages/a/x y.js');
+      await put(root, { 'packages/a/x y.js': tool('the owner'), 'packages/a/package.json': '{ "bin": "x y.js" }' });
+      await put(dir, { 'packages/a/x y.js': tool('the card'), 'packages/a/package.json': '{ "bin": "x y.js" }' });
+      await chmod(path.join(root, 'packages/a/x y.js'), 0o755);
+      await chmod(own, 0o644);
+      await link(path.join(root, 'node_modules', 'a'), path.join(root, 'packages', 'a'));
+      await mkdir(path.join(root, 'node_modules', '.bin'));
+      await symlink('../a/x y.js', path.join(root, 'node_modules', '.bin', 'a'));
+      await linkOwn(root, dir);
+      const bins = [dir, root].map((folder) => path.join(folder, 'node_modules', '.bin')),
+        run = spawnSync('a', ['one two', '*'], { cwd: dir, env: { ...process.env, PATH: [...bins, process.env.PATH].join(':') }, encoding: 'utf8' });
+      equal(run.stdout, 'the card one two *\n', run.stderr);
+      equal((await stat(own)).mode & 0o777, 0o644, 'git would take another mode for a change of the chat');
     }),
   );
   test(

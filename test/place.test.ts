@@ -3,7 +3,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import type { Open } from '../src/shared/open.ts';
 import { Place, type PlaceParts } from '../src/shared/place.ts';
 import { git, put, read, withProject, type Project } from './repo.ts';
@@ -195,6 +195,26 @@ test(
     await give(place, open);
     const given = await place.before('plan', ME);
     deepEqual([given.plan, given.job], ['my plan', { n: 1, kind: 'plan', what: 'request:1', try: 0 }]);
+  }),
+);
+
+test(
+  'what is written in the moment in which the job begins is no sign of work',
+  withProject(async (p) => {
+    const place = await placeOf(p),
+      now = Date.now();
+    await mkdir(at(p, 'work'), { recursive: true });
+    const clock = mock.method(Date, 'now', () => now); // whole milliseconds, but the times of files are finer
+    try {
+      await give(place, await work(p, ['a.txt']));
+      const write = (ms: number): Promise<void> => utimes(at(p, 'work', 'C1-1', 'a.txt'), (now + ms) / 1000, (now + ms) / 1000);
+      await write(0.7);
+      deepEqual(place.ages(), []);
+      await write(1.7);
+      equal(place.ages().length, 1);
+    } finally {
+      clock.mock.restore();
+    }
   }),
 );
 

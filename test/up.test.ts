@@ -228,7 +228,8 @@ test(
       HOME: windows ? process.env.HOME : desk.home,
     };
     const main = path.join(import.meta.dirname, '..', 'src', 'cli', 'main.ts');
-    const child = spawn(process.execPath, [main, 'up', '--yes'], { cwd: desk.root, env, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, [main, 'up', '--yes'], { cwd: desk.root, env, stdio: ['ignore', 'pipe', 'inherit'] }),
+      over = new Promise((done) => child.once('close', done));
     try {
       let said = '';
       await new Promise<void>((done, fail) => {
@@ -242,7 +243,6 @@ test(
       const state = path.join(stateRoot(process.platform, env, windows ? undefined : desk.home), await projectId(desk.root));
       equal(typeof JSON.parse(await readFile(path.join(state, 'start.json'), 'utf8')).port, 'number');
     } finally {
-      const over = new Promise((done) => child.once('close', done));
       child.kill();
       await over;
     }
