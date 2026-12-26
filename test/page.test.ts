@@ -1,11 +1,12 @@
 // The owner's page in a real browser.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { Picture } from '../src/coordinator/picture.ts';
 import { endBrowser, Stage, withPage } from './browser.ts';
 import { busyPicture, card, chat, NEEDS, quietPicture } from './busy.ts';
-import { CHECK } from './crew.ts';
 import { withSite, type Site } from './site.ts';
 
 after(endBrowser);
@@ -87,11 +88,16 @@ describe('the page', { concurrency: 4 }, () => {
     'a button does what it says',
     withSite(
       async (site: Site) => {
-        site.use(CHECK);
-        site.c.engine.mainBroken('it is red', site.now);
+        // Red until the test says otherwise. The crew tests a broken project by itself once, and only after that is it quiet.
+        const check = path.join(site.p.base, 'check.cjs');
+        await writeFile(check, "console.log('it is red'); process.exit(1);");
+        site.use(`node "${check.replaceAll('\\', '/')}"`);
+        site.c.engine.mainBroken('not tested yet', site.now);
+        await site.until(() => site.c.engine.db.text('broken_output').includes('it is red'));
         await site.c.showPage();
         await withPage(broken.pop()!, async (page) => {
           await page.getByText('it is red').waitFor();
+          await writeFile(check, '');
           await page.getByRole('button', { name: 'Test again' }).click();
           await page.getByText('it is red').waitFor({ state: 'detached' });
           await page.getByRole('button', { name: 'Pause' }).click();
