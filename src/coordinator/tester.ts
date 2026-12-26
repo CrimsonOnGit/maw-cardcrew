@@ -1,5 +1,5 @@
 // Tests one commit in a folder of its own: setup if the packages are not there, the check, and the proofs.
-import { closeOff, linkOwn, noteReady, pythonPath } from '../shared/apart.ts';
+import { closeOff, copyInto, linkOwn, noteReady, pythonPath } from '../shared/apart.ts';
 import { deleted } from '../shared/disk.ts';
 import { failed, proofOf } from '../shared/texts.ts';
 import type { Vault } from '../shared/vault.ts';
@@ -39,6 +39,8 @@ export interface Tested {
   check: string;
   /** What failed, for the chats to read. */
   output: string;
+  /** It did not even get to the check. */
+  noSetup?: true;
 }
 
 export class Tester {
@@ -80,11 +82,12 @@ export class Tester {
     await deleted(dir);
     await vault.folder(dir, sha);
     await closeOff(root, dir);
+    await this.copyInto(dir);
     const setup = await this.#setupFor(sha);
     if (setup) {
       const state = await run(setup, limit);
       if (!state) return null;
-      if (state.state !== 'passed') return no('Setup', setup, state, limit);
+      if (state.state !== 'passed') return { ...no('Setup', setup, state, limit), noSetup: true };
     }
     await linkOwn(root, dir);
     await noteReady(dir);
@@ -116,6 +119,10 @@ export class Tester {
     return { passed: true, check, output: '' };
   }
 
+  /** The ignored files that the owner allows in every folder. */
+  copyInto(dir: string): Promise<void> {
+    return copyInto(this.#parts.root, dir, this.#parts.engine.db.names('copies'));
+  }
   async setUp(dir: string, sha: string): Promise<void> {
     const { engine, runner } = this.#parts,
       cmd = await this.#setupFor(sha),

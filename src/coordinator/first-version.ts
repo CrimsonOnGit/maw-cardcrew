@@ -40,7 +40,7 @@ const KEY_FILE = /^(\.env(?!\.(example|sample|template|dist)$)(\..+)?|.+\.(pem|k
 const asRule = (file: string): string => `/${file.replace(/[\\*?[\]]/g, '\\$&').replace(/ (?=\/?$)/, '\\ ')}`;
 
 /** What stays out of a folder. names: everything that lies in it. */
-function folderToLeave(name: string, beside: string[]): string | undefined {
+export function folderToLeave(name: string, beside: string[]): string | undefined {
   if (Object.hasOwn(ALWAYS, name)) return ALWAYS[name];
   return BESIDE.some(({ folders, beside: sign }) => folders.includes(name) && beside.some((other) => sign.test(other))) ? BUILT : undefined;
 }

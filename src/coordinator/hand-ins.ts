@@ -115,6 +115,7 @@ export class HandIns {
   }
   /** Installs packages in the folder of a chat, if it would not find them there. Never any that the owner has not allowed. */
   async prepare(dir: string, sha: string): Promise<void> {
+    await this.#tester.copyInto(dir);
     if (!(await this.#toAllow(sha)).length) await this.#tester.setUp(dir, sha);
   }
 

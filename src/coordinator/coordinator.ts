@@ -28,6 +28,7 @@ import { Runner } from './runner.ts';
 import { Server } from './server.ts';
 import { Sight } from './sight.ts';
 import { Speaker } from './speaker.ts';
+import type { Parts } from './tester.ts';
 import { MINUTE } from './times.ts';
 import { lookAfterChats } from './watch.ts';
 
@@ -73,6 +74,7 @@ export class Coordinator {
   readonly #watching: Again;
   #server: Server | null = null;
   #clock: NodeJS.Timeout | undefined;
+  #stopping: Promise<void> | null = null;
 
   private constructor(settings: Settings, project: string, engine: Engine, vault: Vault, keys: Keys) {
     const { root, branch, now = () => Math.floor(Date.now() / 1000), waits = waitsOf, pauseMs } = settings;
@@ -139,6 +141,7 @@ export class Coordinator {
       const vault = await Vault.open(path.join(state, 'vault.git'), root);
       if (!(await vault.main())) await vault.importProject(root, branch);
       site = new Coordinator(settings, project, engine, vault, await Keys.open(state, engine.db));
+      if (engine.db.number('one_at_a_time')) site.runner.atOnce = 1;
       engine.restarted(site.#now());
       const ready = Promise.withResolvers<void>();
       ready.promise.catch(() => {});
@@ -154,6 +157,12 @@ export class Coordinator {
     }
     site.#begin();
     return site;
+  }
+  /** Whatever tests a commit needs these. */
+  get parts(): Parts {
+    const { engine, vault, runner } = this,
+      { root, branch } = this.#settings;
+    return { engine, vault, runner, root, branch, now: this.#now };
   }
   get port(): number {
     return this.#server!.port;
@@ -180,7 +189,10 @@ export class Coordinator {
   }
 
   /** The chats ask again when it is back. */
-  async stop(): Promise<void> {
+  stop(): Promise<void> {
+    return (this.#stopping ??= this.#end());
+  }
+  async #end(): Promise<void> {
     this.engine.changed = () => {};
     clearInterval(this.#clock);
     this.desk.end();

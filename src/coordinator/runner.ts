@@ -108,10 +108,10 @@ export class Runner {
   }
 
   /** Do two checks at the same time disturb each other, for example because both need the same port? Then only one runs at a time from now on. For the start, when the check has passed alone and nothing else is running. */
-  async sideBySide(cmd: string, dirs: [string, string], limitMs: number): Promise<boolean> {
+  async sideBySide(cmd: string, dirs: [string, string], limitMs: number, places: (dir: string) => Job['places'] = () => ({})): Promise<boolean> {
     if (this.atOnce < 2) return true;
     const ids = dirs.map((_, n) => `side by side ${n}`);
-    for (const [n, id] of ids.entries()) this.run({ id, cmd, dir: dirs[n]!, limitMs });
+    for (const [n, id] of ids.entries()) this.run({ id, cmd, dir: dirs[n]!, limitMs, places: places(dirs[n]!) });
     const results = await Promise.all(ids.map((id) => this.over(id)));
     for (const id of ids) void this.stop(id);
     const fine = results.every((result) => result?.state === 'passed');

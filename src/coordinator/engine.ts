@@ -259,6 +259,18 @@ export class Engine {
   protect(names: string[], now: number): void {
     this.#do(now, (db) => db.set('protected', JSON.stringify(names)));
   }
+  /** Ignored files that every new folder gets, because the check needs them. Chats can read them. */
+  copyInto(names: string[], now: number): void {
+    this.#do(now, (db) => db.set('copies', JSON.stringify(names)));
+  }
+  /** What the first test of the project has shown. done: it is over. */
+  noteProject(always: boolean, inTurn: boolean, now: number, done: boolean): void {
+    this.#do(now, (db) => {
+      db.set('setup_always', always ? 1 : 0);
+      db.set('one_at_a_time', inTurn ? 1 : 0);
+      db.set('tried', done ? 1 : 0);
+    });
+  }
   /** Returns the number of the request. */
   request(text: string, prototype: boolean, now: number): number {
     return this.#do(now, (db) => goals.addGoal(db, text, prototype, now));

@@ -310,3 +310,15 @@ test('the state folder is made when it is not there, also for a project deep in 
     await site.end();
   }
 });
+
+test(
+  'checks that disturb each other run one after the other after a new start too, and a second stop does nothing',
+  withSite(async (site) => {
+    ok(site.c.runner.atOnce > 1);
+    site.c.engine.noteProject(false, true, site.now, true);
+    await Promise.all([site.c.stop(), site.c.stop()]);
+    await site.c.stop();
+    await site.start();
+    equal(site.c.runner.atOnce, 1);
+  }),
+);

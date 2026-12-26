@@ -3,7 +3,7 @@ import type { Stats } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { isClosedOff } from './apart.ts';
+import { copiedInto, isClosedOff } from './apart.ts';
 import { looksLikeKey } from './clean.ts';
 import { GitFailed, parts } from './git.ts';
 import { sizesOf } from './look.ts';
@@ -48,12 +48,18 @@ export interface Taken {
 export const MOST_BYTES = 50 * 1024 * 1024;
 /** The crew's own files in a chat's folder: its notes and the two launchers. No chat hands them in. */
 const isOurs = (file: string): boolean => /^(\.cardcrew\/|crew$|crew\.cmd$)/i.test(file);
-/** What lies in its folder without being its work: these files, the package.json that closes the folder off, and installed packages, unless the card names them. */
+/** What lies in its folder without being its work: these files, the package.json that closes the folder off, what the owner let in, and installed packages, unless the card names them. */
 async function notItsWork(dir: string, card: HandIn): Promise<(file: string) => boolean> {
   const closed = await isClosedOff(dir),
+    listed = card.files.map((file) => file.replace(/^(\.[\\/])+/, '')),
+    copied = (await copiedInto(dir)).filter((file) => !listed.includes(file)),
     installed = (file: string): boolean => /^node_modules(\/|$)/i.test(file),
-    named = card.files.some((file) => installed(file.replace(/^(\.[\\/])+/, '')));
-  return (file) => isOurs(file) || (closed && file === 'package.json') || (!named && installed(file));
+    named = listed.some(installed);
+  return (file) =>
+    isOurs(file) ||
+    copied.some((name) => name === file || (file.endsWith('/') && name.startsWith(file))) ||
+    (closed && file === 'package.json') ||
+    (!named && installed(file));
 }
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 const isOn = (card: HandIn, file: string): boolean => covers(card.files, file.replace(CONTROL, '_'), card.protected);

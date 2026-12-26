@@ -2,7 +2,7 @@
 
 Several AI chats build one project together, card by card, and you decide what counts.
 
-**This is being built and cannot run a crew yet.** There is no release so far. "Install from this folder" below says how to try what is there.
+**This is being built.** The start works, but the page with which you steer the crew is not there yet, so it cannot build anything for you. There is no release so far. "Install from this folder" below says how to try what is there.
 
 ## Start
 
@@ -25,6 +25,10 @@ Several AI chats build one project together, card by card, and you decide what c
    ```sh
    maw-cardcrew up
    ```
+
+   It shows what it found, asks before it saves or uses anything, and tests your project once. Without questions, for example if an AI starts it for you: `maw-cardcrew up --yes`. With other commands than those it found: `--setup "npm ci"`, `--check "npm test"`, `--start "npm start"` or `--no-check`.
+
+   Keep the window open. Ctrl+C stops the crew, and the same command goes on where it was.
 
 ## Install from this folder
 

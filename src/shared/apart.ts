@@ -26,6 +26,22 @@ export async function setUp(root: string, dir: string, install: () => Promise<vo
 }
 export const noteReady = (dir: string): Promise<void> => writeFile(path.join(dir, READY), '');
 
+/** Inside .git too. */
+const COPIED = path.join('.git', 'crew-copied');
+/** Puts files of the owner that git ignores into a new folder. What is not there any more is left out. */
+export async function copyInto(root: string, dir: string, names: string[]): Promise<void> {
+  if (!names.length) return;
+  for (const name of names)
+    if (existsSync(path.join(root, name)) && !existsSync(path.join(dir, name))) await cp(path.join(root, name), path.join(dir, name), { recursive: true });
+  await writeFile(path.join(dir, COPIED), JSON.stringify(names));
+}
+/** What copyInto has put there. */
+export const copiedInto = (dir: string): Promise<string[]> =>
+  readFile(path.join(dir, COPIED), 'utf8').then(
+    (text) => JSON.parse(text) as string[],
+    () => [],
+  );
+
 interface Link {
   /** The name of the package. */
   name: string;
