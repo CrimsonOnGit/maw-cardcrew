@@ -98,7 +98,8 @@ export async function crowd({ victim, port, state, chats, kills, pause, left, se
       const { job } = reply;
       if (job?.kind !== 'wait' && job?.kind !== 'checking') seen.times.push(performance.now() - start);
       if (reply.again) seen.repeated++;
-      if (Math.random() < 0.1) continue; // the answer does not arrive, and the app sends the same command again
+      // The answer does not arrive, and the app sends the same command again. The first one that says what became of a command is always lost, because with few chats the dice may spare them all.
+      if (Math.random() < 0.1 || (reply.said && !seen.repeated)) continue;
       read = reply.no;
       command = 'next';
       if (job?.kind === 'work') {
