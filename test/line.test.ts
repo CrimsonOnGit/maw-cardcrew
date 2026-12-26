@@ -140,6 +140,26 @@ describe('proofs', { concurrency: 4, timeout: 60_000 }, () => {
     }),
   );
   test(
+    'a second try begins only when nothing of the first one is running any more',
+    withCrew(async (crew) => {
+      crew.runner.atOnce = 2;
+      const port = await freePort(),
+        flag = JSON.stringify(crew.outside('tried'));
+      // The first time the other proof has the port already, and it keeps it for a while.
+      crew.w.e.db.set('limit_proof', 20);
+      const late = `const fs = require('fs'), first = !fs.existsSync(${flag});
+        fs.writeFileSync(${flag}, '');
+        setTimeout(() => require('net').createServer().listen(${port}, '127.0.0.1', function () { console.log('served'); this.close(); }), first ? 1500 : 0);`;
+      const long = `require('net').createServer().listen(${port}, '127.0.0.1', function () { setTimeout(() => { console.log('served'); this.close(); }, 4000); });`;
+      await crew.approved('C1', { 'late.cjs': late, 'long.cjs': long });
+      crew.finished('one', 'node late.cjs', 'served');
+      crew.finished('two', 'node long.cjs', 'served');
+      await crew.run();
+      ok(!crew.broken, crew.w.e.db.text('broken_output'));
+      equal(crew.state('C1'), 'done', crew.output('C1'));
+    }),
+  );
+  test(
     'proofs that need the same port do not break the project: they run one after the other from then on',
     withCrew(async (crew) => {
       crew.runner.atOnce = 2; // also on a PC with two cores

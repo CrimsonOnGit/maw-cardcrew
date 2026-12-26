@@ -60,10 +60,10 @@ export class Tester {
   async test({ id, dir, sha, checks, proofs, front, inTurn, signal }: Order): Promise<Tested | null> {
     const { engine, vault, runner, root } = this.#parts,
       { db } = engine;
-    const run = async (command: string, limit: number, n = ''): Promise<State | null> => {
+    const proofJob = (n: number): string => `${id} proof ${n}`;
+    const run = async (command: string, limit: number, job = id): Promise<State | null> => {
       if (signal?.aborted) return null;
-      const job = id + n,
-        stop = (): void => void runner.stop(job);
+      const stop = (): void => void runner.stop(job);
       signal?.addEventListener('abort', stop);
       runner.run({ id: job, cmd: command, dir, limitMs: limit * 1000, front, places: pythonPath(dir) });
       const state = await runner.over(job);
@@ -106,15 +106,22 @@ export class Tester {
     }
     if (bad) return bad;
     const shown: Promise<State | null>[] = [];
+    /** The other proofs may still be running. They would keep their port and this folder from the next try. */
+    const over = async (result: Tested | null): Promise<Tested | null> => {
+      await Promise.all(proofs.map((_, n) => runner.stop(proofJob(n))));
+      await Promise.all(shown);
+      return result;
+    };
     for (const [n, proof] of proofs.entries()) {
-      shown.push(run(proof.run, limitOfProof, ` proof ${n}`));
+      shown.push(run(proof.run, limitOfProof, proofJob(n)));
       if (inTurn) await shown[n];
     }
     for (const [n, { card, title, run: command, expect }] of proofs.entries()) {
       const state = await shown[n];
-      if (!state) return null;
+      if (!state) return over(null);
       const lines = (text: string): string => text.replaceAll('\r\n', '\n');
-      if (state.state === 'timeout' || !lines(state.output).includes(lines(expect))) return no(proofOf(card, title), command, state, limitOfProof, expect);
+      if (state.state === 'timeout' || !lines(state.output).includes(lines(expect)))
+        return over(no(proofOf(card, title), command, state, limitOfProof, expect));
     }
     return { passed: true, check, output: '' };
   }
