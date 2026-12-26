@@ -1,5 +1,6 @@
 // A real browser for the tests: the Chrome of this PC, without a window.
 import { deepEqual } from 'node:assert/strict';
+import { EventEmitter, once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -49,6 +50,7 @@ export class Stage {
   /** What the buttons have sent. */
   readonly pressed: [string, unknown][] = [];
   readonly live: Live;
+  readonly #button = new EventEmitter();
   readonly #end: (() => Promise<unknown>)[] = [];
   address = '';
   private constructor(picture: Picture, beatMs: number) {
@@ -62,6 +64,7 @@ export class Stage {
       keys = await Keys.open(dir, d.w.e.db);
     const press = (name: string) => (body: object) => (
       stage.pressed.push([name, body]),
+      stage.#button.emit('pressed'),
       typeof answer === 'function' ? (answer as (name: string, body: object) => object)(name, body) : answer
     );
     const server = await Server.open(
@@ -87,6 +90,18 @@ export class Stage {
       () => rm(dir, { recursive: true, force: true }),
     );
     return stage;
+  }
+  /**
+   * Exactly this has been sent since the last time, apart from what the page only reads. A click is over before its
+   * message is here, and two messages may overtake each other: so this waits for them, and their order does not count.
+   */
+  async sent(expected: [name: string, body: object][], reads: string[] = []): Promise<void> {
+    const here = () => this.pressed.filter(([name]) => !reads.includes(name)),
+      sorted = (all: [string, unknown][]) => all.toSorted((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)),
+      signal = AbortSignal.timeout(10_000);
+    while (here().length < expected.length && !signal.aborted) await once(this.#button, 'pressed', { signal }).catch(() => {});
+    deepEqual(sorted(here()), sorted(expected));
+    this.pressed.length = 0;
   }
   show(change: Partial<Picture>): void {
     this.picture = { ...this.picture, ...change };

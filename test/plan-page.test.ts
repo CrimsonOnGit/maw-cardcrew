@@ -102,8 +102,14 @@ test('a repair says what it repairs, and which cards end', () => {
   const page = planPage(w.e.db, send(w, joined([planned('C2', ['a.js'], { feature: 'f' })], { features: [feature('f', 'C2')], drop: ['C3'] }), 5))!;
   match(page.about.title, /^Repair: f$/);
   match(page.about.text, /I typed 5/);
+  equal(page.about.by, '');
   deepEqual(page.drop, [{ id: 'C3', title: 'Old one' }]);
   equal(page.later, null);
+
+  w.chat('B', 'crew');
+  w.e.db.run("update chats set name = 'birch-1234' where id = 'B'");
+  w.e.db.run("update requests set by = 'B' where kind = 'feature'");
+  equal(planPage(w.e.db, page.plan)!.about.by, 'birch', 'a chat has found this one');
 
   w.e.answerPlan('No.', 6);
   w.e.report('It is slow.', [], '', 6);

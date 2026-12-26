@@ -61,6 +61,7 @@ export function plan({ data, press, close }) {
     h(
       'div',
       { class: 'in plan', 'data-key': `plan ${page.plan}` },
+      page.about.by && h('p', null, `${page.about.by} has tried it and found this:`),
       page.about.text && h('blockquote', null, page.about.text),
       h(
         'p',

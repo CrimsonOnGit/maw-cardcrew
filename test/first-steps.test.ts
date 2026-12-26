@@ -22,7 +22,7 @@ const LINE = {
 };
 const PLAN: PlanPage = {
   plan: 1,
-  about: { title: 'Prototype', text: 'A converter' },
+  about: { title: 'Prototype', text: 'A converter', by: '' },
   features: [{ title: 'Command line', say: 'Convert 5 km.', steps: ['Type 5.', 'Look.'], again: false }],
   later: ['Weights'],
   gone: ['Colours'],
@@ -70,10 +70,10 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         await page.getByRole('button', { name: 'Look again' }).click();
         await page.getByRole('button', { name: 'Save first version' }).click();
         await page.getByText('Your first version is saved.').waitFor();
-        deepEqual(
-          stage.pressed.map(([name]) => name),
-          ['first-version/look', 'first-version'],
-        );
+        await stage.sent([
+          ['first-version/look', {}],
+          ['first-version', {}],
+        ]);
         stage.show({ first: null });
         await page.getByRole('button', { name: 'New request' }).waitFor();
       },
@@ -93,7 +93,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         ok(await now(page).getByLabel('Show me a prototype first').isChecked());
         await now(page).getByRole('button', { name: 'Make a plan' }).click();
         await page.waitForFunction(() => document.querySelector('textarea')?.value === '');
-        deepEqual(stage.pressed, [['request', { text: 'A converter', prototype: true }]]);
+        await stage.sent([['request', { text: 'A converter', prototype: true }]]);
         stage.show({ requests: [asked()] });
         await step(page, 'Bring in your planner');
         await page.locator('.asked').getByText('waits for a planner').waitFor();
@@ -139,8 +139,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         await form.getByRole('button', { name: 'Use these' }).click();
         await form.getByRole('button', { name: 'This project has no check yet' }).click();
         const names = { protected: ['a.key'], exempt: ['data/', 'words.txt'] };
-        await until(() => stage.pressed.length === 2);
-        deepEqual(stage.pressed, [
+        await stage.sent([
           ['commands', { setup: 'npm ci', check: 'node --test', start: '', ...names }],
           ['commands', { setup: 'npm ci', check: '', start: '', ...names }],
         ]);
@@ -151,8 +150,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         await page.getByText('Every chat and its AI provider can read what you copy.').waitFor();
         await page.getByRole('button', { name: 'Leave them out' }).click();
         await page.getByRole('button', { name: 'Copy them into every folder' }).click();
-        await until(() => stage.pressed.length === 4);
-        deepEqual(stage.pressed.slice(2), [
+        await stage.sent([
           ['commands/copy', { files: [] }],
           ['commands/copy', { files: ['private.txt'] }],
         ]);
@@ -179,8 +177,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         await page.getByRole('button', { name: 'Save' }).click();
         await page.locator('dialog[open]').waitFor({ state: 'detached' });
         await list.first().getByRole('button', { name: 'Drop it' }).click();
-        await until(() => stage.pressed.length === 2);
-        deepEqual(stage.pressed, [
+        await stage.sent([
           ['request/change', { id: 1, text: 'A clock' }],
           ['request/drop', { id: 1 }],
         ]);
@@ -258,7 +255,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         await page.locator('.call').getByRole('button', { name: 'Read the plan' }).click();
         await sheet.getByRole('button', { name: 'Approve' }).click();
         await page.locator('dialog[open]').waitFor({ state: 'detached' });
-        deepEqual(stage.pressed, [
+        await stage.sent([
           ['plan', { plan: 1 }],
           ['plan/answer', { plan: 1, text: 'Smaller, please.' }],
           ['plan', { plan: 1 }],
@@ -266,6 +263,19 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         ]);
       },
       { answer: (name) => (name === 'plan' ? { ok: true, ...PLAN } : { ok: true }) },
+    ),
+  );
+
+  test(
+    'a repair says which chat has found the fault',
+    withStage(
+      () => busyPicture({ needs: [planNeed] }),
+      async (_stage, page) => {
+        await page.locator('.call').getByRole('button', { name: 'Read the plan' }).click();
+        await page.locator('dialog').getByRole('heading', { name: 'Repair: Lengths' }).waitFor();
+        match(await page.locator('dialog').innerText(), /birch has tried it and found this:\s+Step 2 shows 0\./);
+      },
+      { answer: { ok: true, ...PLAN, about: { title: 'Repair: Lengths', text: 'Step 2 shows 0.', by: 'birch' } } },
     ),
   );
 
@@ -291,8 +301,7 @@ describe('the way to the first result', { concurrency: 4 }, () => {
         match((await call.innerText()).replace(/\s+/g, ' '), /Check: node --test instead of node old\.js/);
         await call.getByRole('button', { name: 'Allow' }).click();
         await call.getByRole('button', { name: 'Send back' }).click();
-        await until(() => stage.pressed.length === 2);
-        deepEqual(stage.pressed, [
+        await stage.sent([
           ['accept', { plan: 1 }],
           ['refuse', { plan: 1 }],
         ]);

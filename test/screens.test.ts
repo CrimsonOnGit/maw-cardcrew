@@ -193,6 +193,10 @@ describe('pictures of a problem', { concurrency: 4 }, () => {
       deepEqual(await readFile(path.join(site.state, 'pictures', names[0]!)), PNG);
       const planner = await site.join('planner');
       match((await planner.say('next')).text, new RegExp(`\\.cardcrew/pictures/${names[0]}`));
+      // They stay out of the project and out of what the page shows.
+      const everywhere = await readdir(site.p.root, { recursive: true }),
+        picture = JSON.stringify((await ask(site.c.port, '/o/picture', { key: site.c.keys.owner })).body);
+      for (const name of names) ok(!everywhere.some((file) => file.endsWith(name)) && !picture.includes(name), name);
     }),
   );
   test(

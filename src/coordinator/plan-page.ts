@@ -1,6 +1,7 @@
 // What the owner reads before a plan is approved: what it is for, what it builds, what it touches and what it runs.
 import type { Commands } from '../shared/plan-types.ts';
 import { sideBySide } from '../shared/shape.ts';
+import { short } from '../shared/texts.ts';
 import type { Db } from './db.ts';
 import type { FeatureRow, PlanBody, PlanRow } from './rows.ts';
 import { cardOf } from './rules/cards.ts';
@@ -14,8 +15,8 @@ export interface NewCommand {
 }
 export interface PlanPage {
   plan: number;
-  /** text: what the owner had asked for or reported. */
-  about: { title: string; text: string };
+  /** text: what the owner had asked for or reported, or what a chat has found. by: that chat, or ''. */
+  about: { title: string; text: string; by: string };
   /** again: it is there already, and this plan changes it. */
   features: { title: string; say: string; steps: string[]; again: boolean }[];
   /** What comes after it. null: the plan does not touch that. gone: lines that were there before, and that this plan does not build. */
@@ -114,18 +115,19 @@ export function planPage(db: Db, id: number): PlanPage | null {
 
 /** stage: what a stage builds, if it does not stand on the list any more. */
 export function aboutOf(db: Db, about: string, titles: Map<string, string>, stage = ''): PlanPage['about'] {
-  if (about === 'repair') return { title: 'Repair of the project itself', text: '' };
+  if (about === 'repair') return { title: 'Repair of the project itself', text: '', by: '' };
   if (about.startsWith('card:')) {
     const id = about.slice(5);
-    return { title: `Another way for ${id} ${cardOf(db, id)?.title ?? ''}`.trim(), text: '' };
+    return { title: `Another way for ${id} ${cardOf(db, id)?.title ?? ''}`.trim(), text: '', by: '' };
   }
   const request = requestOf(db, about);
-  if (!request) return { title: 'Plan', text: '' };
-  const { kind, text, prototype, number, goal, feature } = request;
-  if (kind === 'stage') return { title: `Stage ${number}: ${stage || (laterOf(db, goal!)[0] ?? '')}`, text };
-  if (kind === 'feature') return { title: `Repair: ${titles.get(feature) ?? feature}`, text };
-  if (kind === 'report') return { title: 'Repair of what you reported', text };
-  return { title: prototype ? 'Prototype' : 'New request', text };
+  if (!request) return { title: 'Plan', text: '', by: '' };
+  const { kind, text, prototype, number, goal, feature, by } = request,
+    finder = by && db.one<{ name: string }>('select name from chats where id = ?', by);
+  if (kind === 'stage') return { title: `Stage ${number}: ${stage || (laterOf(db, goal!)[0] ?? '')}`, text, by: '' };
+  if (kind === 'feature') return { title: `Repair: ${titles.get(feature) ?? feature}`, text, by: finder ? short(finder.name) : '' };
+  if (kind === 'report') return { title: 'Repair of what you reported', text, by: '' };
+  return { title: prototype ? 'Prototype' : 'New request', text, by: '' };
 }
 
 function laterIn(db: Db, about: string, body: PlanBody): Pick<PlanPage, 'later' | 'gone'> {

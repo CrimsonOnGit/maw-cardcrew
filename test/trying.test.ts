@@ -45,7 +45,7 @@ describe('trying a feature on the page', { concurrency: 4 }, () => {
         deepEqual(await shown(page), ['Open it', 'Show in folder']);
         await button(page, 'Open it').click();
         await button(page, 'Show in folder').click();
-        deepEqual(stage.pressed, [
+        await stage.sent([
           ['try/open', { feature: 'app' }],
           ['try/folder', { feature: 'app' }],
         ]);
@@ -66,7 +66,7 @@ describe('trying a feature on the page', { concurrency: 4 }, () => {
       await has({ open: '', run: 'node cli.js 5 km m' }, ['Run it', 'In a terminal window', 'Show in folder']);
       await button(page, 'In a terminal window').click();
       await button(page, 'Run it').click();
-      deepEqual(stage.pressed, [
+      await stage.sent([
         ['try/run', { feature: 'app', window: true }],
         ['try/run', { feature: 'app' }],
       ]);
@@ -89,14 +89,14 @@ describe('trying a feature on the page', { concurrency: 4 }, () => {
       await says({ state: 'silent', text: 'Nothing answers at 127.0.0.1:3000 yet.' }, 'Nothing answers at 127.0.0.1:3000 yet.');
       await says({ state: 'running', copy: true }, 'a copy of the newest version');
       await button(page, 'Stop').click();
-      deepEqual(stage.pressed.pop(), ['try/stop', { feature: 'app' }]);
+      await stage.sent([['try/stop', { feature: 'app' }]]);
       await says({ state: 'running', old: true }, 'A newer version is there. Stop it and open it again.');
       await says({ state: 'ended' }, 'It has ended.');
       equal(await button(page, 'Stop').count(), 0);
       stage.show({ packages: { state: 'missing', output: '' } });
       await says({ state: 'failed', packages: true, text: 'It needs new packages.' }, 'It needs new packages.');
       await button(page, 'Install the new packages').click();
-      deepEqual(stage.pressed.pop(), ['folder/setup', {}]);
+      await stage.sent([['folder/setup', {}]]);
       stage.show({ packages: { state: 'installing', output: '' } });
       await box.getByText('The packages are being installed').waitFor();
       stage.show({ packages: { state: 'fine', output: '' } });
@@ -109,7 +109,7 @@ describe('trying a feature on the page', { concurrency: 4 }, () => {
     withStage(picture, async (stage, page) => {
       await openIt(page);
       await button(page, 'Works').click();
-      deepEqual(stage.pressed, [['feature', { feature: 'app', round: 1, works: true }]]);
+      await stage.sent([['feature', { feature: 'app', round: 1, works: true }]]);
       stage.show({ features: [app({ state: 'works' })], needs: [] });
       await page.locator('dialog .verdict .state', { hasText: 'Works' }).waitFor();
       equal(await page.locator('dialog').getByText('Doesn’t work').count(), 0);
@@ -131,7 +131,7 @@ describe('trying a feature on the page', { concurrency: 4 }, () => {
       await page.getByLabel('What did you expect?').fill('5000 m');
       await page.getByLabel('What happened?').fill('5 m');
       await button(page, 'Send').click();
-      deepEqual(stage.pressed, [['feature', { feature: 'app', round: 1, works: false, did: 'I typed 5.', expected: '5000 m', happened: '5 m' }]]);
+      await stage.sent([['feature', { feature: 'app', round: 1, works: false, did: 'I typed 5.', expected: '5000 m', happened: '5 m' }]]);
       stage.show({ features: [app({ state: 'broken', said: 'What I did: I typed 5.' })], needs: [] });
       await page.locator('dialog .verdict').getByText('Being repaired').waitFor();
       equal(await button(page, 'Works').count(), 0);
@@ -174,10 +174,11 @@ describe('trying a feature on the page', { concurrency: 4 }, () => {
         await call.getByRole('button', { name: 'Try again' }).click();
         await page.getByRole('button', { name: 'New packages for your folder' }).click();
         await call.getByRole('button', { name: 'Install the new packages' }).click();
-        deepEqual(
-          stage.pressed.map(([name]) => name),
-          ['try/stop', 'folder', 'folder/setup'],
-        );
+        await stage.sent([
+          ['try/stop', { feature: 'app' }],
+          ['folder', {}],
+          ['folder/setup', {}],
+        ]);
         stage.show({ needs: [{ id: 'packages', kind: 'packages', state: 'failed', output: 'no network' }] });
         await call.getByText('no network').waitFor();
       },

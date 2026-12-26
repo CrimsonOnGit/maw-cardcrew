@@ -4,7 +4,7 @@ import { after, describe, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { CardPage } from '../src/coordinator/card-page.ts';
 import type { Need, Picture } from '../src/coordinator/picture.ts';
-import { cutOff, endBrowser, withStage, type Stage } from './browser.ts';
+import { cutOff, endBrowser, withStage } from './browser.ts';
 import { busyPicture, card, chat, feature, IDEAS, LONG, NEEDS, NIGHT, quietPicture } from './busy.ts';
 
 after(endBrowser);
@@ -30,8 +30,8 @@ const PAGE: CardPage = {
   },
   ...{ cut: false, saved: false, packages: [], locked: [], protected: [] },
 };
-/** What the page has sent, without what it only reads. */
-const sent = (stage: Stage) => stage.pressed.filter(([name]) => name !== 'card' && name !== 'code');
+/** What the page only reads. */
+const READS = ['card', 'code'];
 
 describe('what needs the owner', { concurrency: 4 }, () => {
   /** Each point with its buttons, and what they send. */
@@ -54,10 +54,7 @@ describe('what needs the owner', { concurrency: 4 }, () => {
         () => only(kind),
         async (stage, page) => {
           for (const [button] of buttons) await press(page, button);
-          deepEqual(
-            sent(stage),
-            buttons.map(([, name, body]) => [name, body]),
-          );
+          await stage.sent(buttons.map(([, name, body]) => [name, body]));
         },
       ),
     );
@@ -73,10 +70,22 @@ describe('what needs the owner', { concurrency: 4 }, () => {
         await call(page).getByText('finished work is no longer part of it').waitFor();
         equal(await call(page).getByRole('button', { name: 'Take them over' }).count(), 0);
         await press(page, 'Put main back');
-        deepEqual(
-          sent(stage).map(([name]) => name),
-          ['line/go', 'line/restore'],
-        );
+        await stage.sent([
+          ['line/go', {}],
+          ['line/restore', {}],
+        ]);
+      },
+    ),
+  );
+
+  test(
+    'a repair that only the owner can do',
+    withStage(
+      () => only('broken', { needs: [{ id: 'broken', kind: 'broken', output: 'no key', note: 1 }] }),
+      async (stage, page) => {
+        match(await call(page).innerText(), /only you can repair this[^]*no key/);
+        await press(page, 'Done');
+        await stage.sent([['note-done', {}]]);
       },
     ),
   );
@@ -91,7 +100,7 @@ describe('what needs the owner', { concurrency: 4 }, () => {
         stage.show({ lastHour: 9 });
         await page.getByText('9 in the last hour').waitFor();
         await press(page, 'Plan the next stage');
-        deepEqual(sent(stage), [['stage', { goal: 1, text: 'Bigger letters.' }]]);
+        await stage.sent([['stage', { goal: 1, text: 'Bigger letters.' }]], READS);
         await press(page, 'Type numbers');
         await page.locator('dialog .feature-sheet').waitFor();
       },
@@ -114,7 +123,7 @@ describe('what needs the owner', { concurrency: 4 }, () => {
         await page.keyboard.press('Escape');
         await press(page, 'New planner line');
         await page.locator('dialog').getByRole('heading', { name: 'Your planner' }).waitFor();
-        deepEqual(sent(stage), [['request/drop', { id: 7 }]]);
+        await stage.sent([['request/drop', { id: 7 }]], READS);
       },
       { answer: { ok: true, text: 'join K7Q2', folder: 'C:/converter', setting: { do: '', text: '' }, most: 0 } },
     ),
@@ -129,10 +138,13 @@ describe('what needs the owner', { concurrency: 4 }, () => {
         await press(page, 'Drop');
         await press(page, 'What was tried');
         await page.locator('dialog').getByText('It forgets the number.').waitFor();
-        deepEqual(sent(stage), [
-          ['card/again', { card: 'C8' }],
-          ['drop', { card: 'C8' }],
-        ]);
+        await stage.sent(
+          [
+            ['card/again', { card: 'C8' }],
+            ['drop', { card: 'C8' }],
+          ],
+          READS,
+        );
       },
       { answer: (name) => ({ ok: true, ...(name === 'card' ? { ...PAGE, card: 'C8' } : {}) }) },
     ),
@@ -167,10 +179,13 @@ describe('a card at the side', { concurrency: 4 }, () => {
         await press(page, 'Look at it');
         await dialog(page).getByRole('button', { name: 'Approve' }).click();
         await page.locator('dialog[open]').waitFor({ state: 'detached' });
-        deepEqual(sent(stage), [
-          ['judge', { card: 'C3', try: 1, works: false, text: 'Keep the number.' }],
-          ['judge', { card: 'C3', try: 1, works: true }],
-        ]);
+        await stage.sent(
+          [
+            ['judge', { card: 'C3', try: 1, works: false, text: 'Keep the number.' }],
+            ['judge', { card: 'C3', try: 1, works: true }],
+          ],
+          READS,
+        );
       },
       { answer },
     ),
@@ -190,10 +205,13 @@ describe('a card at the side', { concurrency: 4 }, () => {
         await dialog(page).getByLabel('What should be different?').fill('Without it.');
         await dialog(page).getByRole('button', { name: 'Send back' }).click();
         await page.locator('dialog[open]').waitFor({ state: 'detached' });
-        deepEqual(sent(stage), [
-          ['accept', { card: 'C5', try: 1 }],
-          ['refuse', { card: 'C5', try: 1, text: 'Without it.' }],
-        ]);
+        await stage.sent(
+          [
+            ['accept', { card: 'C5', try: 1 }],
+            ['refuse', { card: 'C5', try: 1, text: 'Without it.' }],
+          ],
+          READS,
+        );
       },
       {
         answer: (name) => ({
@@ -215,8 +233,7 @@ describe('a card at the side', { concurrency: 4 }, () => {
         equal(stage.pressed.length, 1);
         stage.show({ cards: stage.picture.cards.map((one) => (one.id === 'C3' ? { ...one, try: 2 } : one)) });
         await dialog(page).getByRole('button', { name: 'Approve' }).waitFor({ state: 'detached' });
-        for (let n = 0; stage.pressed.length < 2 && n < 200; n++) await new Promise((go) => setTimeout(go, 20));
-        deepEqual(stage.pressed, [
+        await stage.sent([
           ['card', { card: 'C3' }],
           ['card', { card: 'C3' }],
         ]);
@@ -246,7 +263,7 @@ describe('beside the crew', { concurrency: 4 }, () => {
         await box.getByText('Answered (4)').click();
         match(await box.innerText(), /Not planned\. Nobody prints\.[^]*Planned: C6, C7/);
         await box.locator('li', { hasText: 'Printing' }).getByRole('button', { name: 'Open again' }).click();
-        deepEqual(stage.pressed, [
+        await stage.sent([
           ['idea/add', { text: 'Bigger letters' }],
           ['idea/add', { text: 'Smaller ones' }],
           ['idea/drop', { id: 1 }],
@@ -280,7 +297,7 @@ describe('beside the crew', { concurrency: 4 }, () => {
           /2 cards finished[^]*C10 Number field[^]*Stage 2: Weights[^]*found by cedar and repaired[^]*not finished yet[^]*Themes[^]*points wait/,
         );
         await box.getByRole('button', { name: 'Got it' }).click();
-        deepEqual(stage.pressed, [['away/seen', {}]]);
+        await stage.sent([['away/seen', {}]]);
         stage.show({ away: null });
         await box.waitFor({ state: 'detached' });
       },
@@ -297,7 +314,20 @@ describe('beside the crew', { concurrency: 4 }, () => {
         stage.show({ limit: { text: '', useful: 3, here: 3 }, chats: [chat('aspen', 'waiting', { role: 'planner' })] });
         await box.locator('.warns').waitFor({ state: 'detached' });
         await box.getByRole('button', { name: 'Ask me each time' }).click();
-        deepEqual(stage.pressed, [['alone', { on: false }]]);
+        await stage.sent([['alone', { on: false }]]);
+      },
+    ),
+  );
+  test(
+    'the crew pauses and goes on',
+    withStage(
+      () => quietPicture(),
+      async (stage, page) => {
+        await page.getByRole('button', { name: 'Pause', exact: true }).click();
+        await stage.sent([['pause', { on: true }]]);
+        stage.show({ paused: true });
+        await page.getByRole('button', { name: 'Go on', exact: true }).click();
+        await stage.sent([['pause', { on: false }]]);
       },
     ),
   );
@@ -328,7 +358,7 @@ describe('beside the crew', { concurrency: 4 }, () => {
         match(await page.locator('dialog').innerText(), /Every chat and its AI provider can see this picture/);
         await page.locator('dialog').getByRole('button', { name: 'Send' }).click();
         await page.locator('dialog[open]').waitFor({ state: 'detached' });
-        deepEqual(stage.pressed, [
+        await stage.sent([
           ['report', { happens: 'It is blue.', instead: 'Green.', where: '', feature: '', pictures: [Buffer.from('two').toString('base64')] }],
         ]);
       },
